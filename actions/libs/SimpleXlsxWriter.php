@@ -22,6 +22,7 @@ class SimpleXlsxWriter
     public const STYLE_SUMMARY_MONEY = 14;
     public const STYLE_DATE_RIGHT    = 15;
     public const STYLE_SIGN_CENTER   = 16;
+    public const STYLE_CELL_QTY_DEC  = 17;
 
     private string $sheetName;
     /** @var array<int, float> */
@@ -270,7 +271,7 @@ class SimpleXlsxWriter
             .   '</border>'
             . '</borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="17">'
+            . '<cellXfs count="18">'
             // 0: STYLE_DEFAULT
             .   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment vertical="center" wrapText="1"/></xf>'
             // 1: STYLE_COMPANY_TITLE
@@ -293,8 +294,8 @@ class SimpleXlsxWriter
             .   '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
             // 10: STYLE_CELL_LEFT
             .   '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'
-            // 11: STYLE_CELL_QTY
-            .   '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            // 11: STYLE_CELL_QTY (số nguyên: #,##0 - không hiện dấu phẩy thừa)
+            .   '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
             // 12: STYLE_CELL_MONEY
             .   '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
             // 13: STYLE_SUMMARY_LABEL
@@ -305,6 +306,8 @@ class SimpleXlsxWriter
             .   '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
             // 16: STYLE_SIGN_CENTER
             .   '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+            // 17: STYLE_CELL_QTY_DEC (số thập phân: #,##0.##)
+            .   '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
             . '</cellXfs>'
             . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             . '</styleSheet>';

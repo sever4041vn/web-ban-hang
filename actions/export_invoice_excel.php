@@ -72,27 +72,20 @@ $xlsx->mergeCells($row, 1, $row, 6);
 $row++;
 $xlsx->setRowHeight($row, 17);
 $xlsx->setCell($row, 1, 'Địa chỉ: 323 Nguyễn Trãi - TP Quảng Ngãi', SimpleXlsxWriter::STYLE_INFO_LEFT);
-$xlsx->mergeCells($row, 1, $row, 4);
-$xlsx->setCell($row, 5, 'CTY TNHH MTV TM VA DV KHANH HONG', SimpleXlsxWriter::STYLE_INFO_RIGHT);
-$xlsx->mergeCells($row, 5, $row, 6);
+$xlsx->mergeCells($row, 1, $row, 3);
+$xlsx->setCell($row, 4, 'CTY TNHH MTV TM VA DV KHANH HONG', SimpleXlsxWriter::STYLE_INFO_RIGHT);
+$xlsx->mergeCells($row, 4, $row, 6);
 
 $row++;
 $xlsx->setRowHeight($row, 17);
 $xlsx->setCell($row, 1, 'ĐT: 0915 254 385(Hường) - 0989 048 997(Vương)', SimpleXlsxWriter::STYLE_INFO_LEFT);
-$xlsx->mergeCells($row, 1, $row, 4);
-$xlsx->setCell($row, 5, 'Số TK: 1123456368368, MB BANK', SimpleXlsxWriter::STYLE_INFO_RIGHT);
-$xlsx->mergeCells($row, 5, $row, 6);
-
-$row++; // Dòng trống ngăn cách
+$xlsx->mergeCells($row, 1, $row, 3);
+$xlsx->setCell($row, 4, 'Số TK: 1123456368368, MB BANK', SimpleXlsxWriter::STYLE_INFO_RIGHT);
+$xlsx->mergeCells($row, 4, $row, 6);
 
 $row++;
 $xlsx->setRowHeight($row, 23);
 $xlsx->setCell($row, 1, 'PHIẾU BÁN HÀNG', SimpleXlsxWriter::STYLE_DOC_TITLE);
-$xlsx->mergeCells($row, 1, $row, 6);
-
-$row++;
-$xlsx->setRowHeight($row, 16);
-$xlsx->setCell($row, 1, 'Số hóa đơn: ' . $order['invoice_no'], SimpleXlsxWriter::STYLE_META_CENTER);
 $xlsx->mergeCells($row, 1, $row, 6);
 
 $row++;
@@ -120,10 +113,13 @@ foreach ($items as $item) {
     $qty = (float)($item['quantity'] ?? 0);
     $subtotal = (float)($item['subtotal'] ?? 0);
 
+    $isWholeQty = abs($qty - round($qty)) < 1e-9;
+    $qtyStyle = $isWholeQty ? SimpleXlsxWriter::STYLE_CELL_QTY : SimpleXlsxWriter::STYLE_CELL_QTY_DEC;
+
     $xlsx->setCell($row, 1, $stt, SimpleXlsxWriter::STYLE_CELL_CENTER, 'n');
     $xlsx->setCell($row, 2, (string)($item['name'] ?? ''), SimpleXlsxWriter::STYLE_CELL_LEFT, 's');
     $xlsx->setCell($row, 3, (string)($item['unit'] ?? ''), SimpleXlsxWriter::STYLE_CELL_CENTER, 's');
-    $xlsx->setCell($row, 4, $qty, SimpleXlsxWriter::STYLE_CELL_QTY, 'n');
+    $xlsx->setCell($row, 4, $isWholeQty ? (int)round($qty) : $qty, $qtyStyle, 'n');
     $xlsx->setCell($row, 5, $unitPrice, SimpleXlsxWriter::STYLE_CELL_MONEY, 'n');
     $xlsx->setCell($row, 6, $subtotal, SimpleXlsxWriter::STYLE_CELL_MONEY, 'n');
 }
