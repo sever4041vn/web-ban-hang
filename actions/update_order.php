@@ -1,12 +1,13 @@
 <?php
 require_once '../config/db.php';
+header('Content-Type: application/json');
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $invoice_no = $_POST["invoice_no"] ?? '';
-    $customer = json_decode($_POST["customer"], true);
-    $items = json_decode($_POST["items"], true);
-    $order = json_decode($_POST["order"], true);
+    $customer = json_decode($_POST["customer"] ?? '{}', true);
+    $items = json_decode($_POST["items"] ?? '[]', true);
+    $order = json_decode($_POST["order"] ?? '{}', true);
 
     if (empty($items)) {
         echo json_encode(['status' => 'error', 'message' => "Vui lòng nhập đủ trường thông tin"]);
@@ -25,6 +26,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             throw new Exception("Không tìm thấy hóa đơn");
         }
         $order_id = $orderRow["id"];
+
+        // Kiểm tra customer_id hợp lệ để tránh lỗi khóa ngoại
+        $customer_id = !empty($customer["customer_id"]) ? (int)$customer["customer_id"] : null;
+        if ($customer_id !== null) {
+            $chkCust = $pdo->prepare("SELECT id FROM customers WHERE id = ?");
+            $chkCust->execute([$customer_id]);
+            if (!$chkCust->fetchColumn()) {
+                $customer_id = null;
+            }
+        }
 
         // 2. 
         // 2.1 Trả về kho
@@ -46,11 +57,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         // 4. Bỏ các sản phẩm cũ
         $pdo->prepare("DELETE FROM order_items WHERE order_id = ?")->execute([$order_id]);
 
-        // 5. Tính tiền hóa đơn
+        // 5. Tính tiền hóa đơn (giữ nguyên logic final_amount như hiện tại)
         $total_amount = 0;
         $cost_amount = 0;
         foreach ($items as $item) {
-            $total_amount += $item['quantity'] * $item['selling_prices'][$item["choice"]-1];
+            $choiceIndex = ((int)($item["choice"] ?? 1) === 2) ? 1 : 0;
+            $total_amount += $item['quantity'] * $item['selling_prices'][$choiceIndex];
             $cost_amount += $item['quantity'] * $item['cost_price'];
         }
         $final_amount = $total_amount - $order["paid_amount"];
@@ -58,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         $sqlUpdateOrder = "UPDATE orders SET customer_id = ?, customer_name = ?, address = ?, total_amount = ?, final_amount = ?, profit_amount = ?, extra_label_1 = ?, extra_value_1 = ?, extra_label_2 = ?, debt_amount = ?, extra_label_3 = ?, paid_amount = ? WHERE id = ?";
         $pdo->prepare($sqlUpdateOrder)->execute([
-            $customer["customer_id"], $customer["customer_name"], $customer["address"], 
+            $customer_id, $customer["customer_name"], $customer["address"], 
             $total_amount, $total_amount, $profit_amount, 
             $order["extra_label_1"], $order["extra_value_1"], $order["extra_label_2"], 
             $order["debt_amount"], 
@@ -68,10 +80,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         // 6. Thêm sản phẩm vào đơn hàng
         $note = "Cập nhật hóa đơn: $invoice_no";
         foreach ($items as $item) {
-            $subtotal = $item['quantity'] * $item['selling_prices'][$item["choice"]-1];
+            $choice = ((int)($item["choice"] ?? 1) === 2) ? 2 : 1;
+            $subtotal = $item['quantity'] * $item['selling_prices'][$choice - 1];
 
             // Insert Item
-            $stmtInsertItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $item['quantity'], $item['cost_price'], $item['selling_prices'][0], $item['selling_prices'][1], $item['choice'], $subtotal]);
+            $stmtInsertItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $item['quantity'], $item['cost_price'], $item['selling_prices'][0], $item['selling_prices'][1], $choice, $subtotal]);
 
             // Reduce Stock
             $stmtReduceStock->execute([$item['quantity'], $item['product_id']]);

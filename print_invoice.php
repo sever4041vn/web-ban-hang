@@ -2,6 +2,11 @@
 require_once 'config/db.php';
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
+function h($value): string
+{
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
 // 1. Lấy invoice_no hóa đơn từ URL
 $invoice_no = $_GET["invoice_no"] ?? 0;
 
@@ -26,21 +31,21 @@ if (!$order) {
     die("Không tìm thấy hóa đơn!");
 }
 
-// 3. Truy vấn chi tiết các mặt hàng trong hóa đơn
+// 3. Truy vấn chi tiết các mặt hàng trong hóa đơn (dùng LEFT JOIN để không mất mặt hàng nếu sản phẩm đã bị xóa)
 $itemStmt = $pdo->prepare("SELECT oi.*, p.sku
                            FROM order_items oi 
-                           JOIN products p ON oi.product_id = p.id 
-                           WHERE oi.order_id = ?");
+                           LEFT JOIN products p ON oi.product_id = p.id 
+                           WHERE oi.order_id = ?
+                           ORDER BY oi.id ASC");
 $itemStmt->execute([$order_id]);
 $items = $itemStmt->fetchAll();
 
-// // 4. Truy vấn tổng số tiền hóa đơn trước
-// $debtAmountStmt = $pdo->prepare("SELECT SUM(debt_amount) as total_debt 
-//                                 FROM orders 
-//                                 WHERE customer_id = ? AND created_at < ?;");
-// $debtAmountStmt->execute([$order["customer_id"], $order["created_at"]]);
-// $totalDebt = $debtAmountStmt->fetch();
-// 
+$timestamp = strtotime($order['created_at']);
+$displayDate = !empty($order['date_custom'])
+    ? $order['date_custom']
+    : sprintf("Ngày %s tháng %s năm %s", date('d', $timestamp), date('m', $timestamp), date('Y', $timestamp));
+
+$customerDisplay = ($order['customer_name'] != "") ? $order['customer_name'] : ($order['customer_name_real'] ?? '');
 ?>
 
 <!DOCTYPE html>
@@ -48,7 +53,7 @@ $items = $itemStmt->fetchAll();
 
 <head>
     <meta charset="UTF-8">
-    <title>In Hóa Đơn - <?= $order['invoice_no'] ?></title>
+    <title>In Hóa Đơn - <?= h($order['invoice_no']) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/print.css">
 </head>
@@ -57,8 +62,9 @@ $items = $itemStmt->fetchAll();
     <div class="invoice-wrapper container my-5">
         <div class="text-end no-print mb-4">
             <button onclick="window.print()" class="btn btn-primary">In lại</button>
+            <button onclick="exportInvoiceExcel()" class="btn btn-outline-success">Xuất Excel (.xlsx)</button>
             <a href="sales.php" class="btn btn-secondary">Tạo hóa đơn</a>
-            <a href="order.php?invoice_no=<?= $order['invoice_no'] ?>" class="btn btn-success">Sửa hóa đơn</a>
+            <a href="order.php?invoice_no=<?= urlencode($order['invoice_no']) ?>" class="btn btn-success">Sửa hóa đơn</a>
         </div>
 
         <div style="font-size: smaller;" class="invoice-box p-1 border shadow-sm bg-white">
@@ -87,10 +93,10 @@ $items = $itemStmt->fetchAll();
             <div class="row mb-1 d-flex justify-content-center text-center">
                 <p class="mb-1 col-6 text-end">Khách hàng:
                     <strong>
-                        <?= $order['customer_name'] != "" ? $order['customer_name'] : $order['customer_name_real'] ?>
+                        <?= h($customerDisplay) ?>
                     </strong>
                 </p>
-                <p class="mb-1 col-6 text-start">ĐC: <?= $order['address'] ?></p>
+                <p class="mb-1 col-6 text-start">ĐC: <?= h($order['address']) ?></p>
             </div>
 
             <table class="table table-bordered" style="border: 0.5px solid gray">
@@ -109,44 +115,34 @@ $items = $itemStmt->fetchAll();
                     $stt = 0;
                     foreach ($items as $item):
                         $stt++;
+                        $priceCol = ((int)($item['choice'] ?? 1) === 2) ? 'selling_price_2' : 'selling_price_1';
                     ?>
                         <tr>
                             <td class="text-center p-0"><?= $stt ?></td>
-                            <td class="p-0"><?= $item['name'] ?><br></td>
-                            <td class="text-center p-0"><?= $item['unit'] ?></td>
+                            <td class="p-0"><?= h($item['name']) ?><br></td>
+                            <td class="text-center p-0"><?= h($item['unit']) ?></td>
                             <td class="text-center p-0"><?= (float)$item['quantity'] ?></td>
-                            <td class="text-end p-0"><?= number_format($item['selling_price_' . ($item["choice"])], 0, ',', '.') ?></td>
-                            <td class="text-end p-0"><?= number_format($item['subtotal'], 0, ',', '.') ?></td>
+                            <td class="text-end p-0"><?= number_format((float)($item[$priceCol] ?? 0), 0, ',', '.') ?></td>
+                            <td class="text-end p-0"><?= number_format((float)$item['subtotal'], 0, ',', '.') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
-                <div class="only-last-page">
+                <tbody class="only-last-page">
                     <tr>
                         <td colspan="5" class="p-0 text-end fw-bold h10">Tổng toa hàng:</td>
-                        <td class="p-0 text-end fw-bold h10"><?= number_format($order['final_amount'], 0, ',', '.') ?></td>
+                        <td class="p-0 text-end fw-bold h10"><?= number_format((float)$order['final_amount'], 0, ',', '.') ?></td>
                     </tr>
                     <tr id="label_1" style="display: <?= $order['extra_value_1'] != 0 ? "" : "none" ?>; text-align: right;">
-                        <td colspan="5" class="p-0 text-end fw-bold h10"><?= $order['extra_label_1'] ?></td>
-                        <td class="p-0 text-end fw-bold h10"><?= number_format($order['extra_value_1'], 0, ',', '.') ?></td>
+                        <td colspan="5" class="p-0 text-end fw-bold h10"><?= h($order['extra_label_1']) ?></td>
+                        <td class="p-0 text-end fw-bold h10"><?= number_format((float)$order['extra_value_1'], 0, ',', '.') ?></td>
                     </tr>
                     <tr id="label_3" style="display: <?= $order['paid_amount'] != 0 ? "" : "none" ?>; text-align: right;">
-                        <td colspan="5" class="p-0 text-end fw-bold h10"><?= $order['extra_label_3'] ?></td>
-                        <td class="p-0 text-end fw-bold h10"><?= number_format($order['paid_amount'], 0, ',', '.') ?></td>
+                        <td colspan="5" class="p-0 text-end fw-bold h10"><?= h($order['extra_label_3']) ?></td>
+                        <td class="p-0 text-end fw-bold h10"><?= number_format((float)$order['paid_amount'], 0, ',', '.') ?></td>
                     </tr>
-                    <tr style="display: 
-                    <?php 
-                        if ($order["customer_id"]!=1&&$order["customer_id"]!=0) {
-                            echo "";
-                        }elseif($order["extra_value_1"]!=0){
-                            echo "";
-                        }elseif($order["paid_amount"]!=0){
-                            echo "";
-                        }else{
-                            echo "none";
-                        }
-                    ?>; text-align: right;">>
+                    <tr id="need_pay_row" style="display: <?= ($order["extra_value_1"] != 0 || $order["paid_amount"] != 0) ? "" : "none" ?>; text-align: right;">
                         <td colspan="5" class="p-0 text-end fw-bold h10">Tổng cộng cần thanh toán:</td>
-                        <td class="p-0 text-end fw-bold h10"><?= number_format($order['debt_amount'], 0, ',', '.') ?></td>
+                        <td class="p-0 text-end fw-bold h10"><?= number_format((float)$order['debt_amount'], 0, ',', '.') ?></td>
                     </tr>
                     <tr class="no-print">
                         <td colspan="5" class="p-0 text-end fw-bold h10">
@@ -156,24 +152,16 @@ $items = $itemStmt->fetchAll();
                             Lợi nhuận:
                         </td>
                         <td id="profit-hide" class="p-0 text-end fw-bold h10">#</td>
-                        <td id="profit-show" style="display: none;" class="p-0 text-end fw-bold h10"><?= number_format($order['profit_amount'], 0, ',', '.') ?></td>
+                        <td id="profit-show" style="display: none;" class="p-0 text-end fw-bold h10"><?= number_format((float)$order['profit_amount'], 0, ',', '.') ?></td>
                     </tr>
                     <tr>
                         <td colspan="6" class="border-0 p-0 text-end fw-bold h10" ondblclick="changeDate(this)">
-                            <?php
-
-                            $timestamp = strtotime($order['created_at']);
-                            if (!$order['date_custom']) {
-                                echo strftime("Ngày %d tháng %m năm %Y", $timestamp);
-                            } else {
-                                echo $order['date_custom'];
-                            }
-                            ?>
+                            <?= h($displayDate) ?>
                         </td>
-                        <div id="response-message"></div>
                     </tr>
-                </div>
+                </tbody>
             </table>
+            <div id="response-message" class="no-print"></div>
 
             <div class="row mt-5 text-center">
                 <div class="col-6">
@@ -186,76 +174,95 @@ $items = $itemStmt->fetchAll();
         </div>
     </div>
     <script>
-        let datePrint = "<?php
+        const invoiceNo = <?= json_encode($order['invoice_no'], JSON_UNESCAPED_UNICODE) ?>;
+        const orderId = <?= (int)$order_id ?>;
+        let datePrint = <?= json_encode($displayDate, JSON_UNESCAPED_UNICODE) ?>;
 
-                            $timestamp = strtotime($order['created_at']);
-                            if (!$order['date_custom']) {
-                                echo strftime("Ngày %d tháng %m năm %Y", $timestamp);
-                            } else {
-                                echo $order['date_custom'];
-                            }
-                            ?>"
-        const showDebt = () => {
-            let label1 = document.getElementById("label_1")
-            if (label1.style.display == "none") {
-                label1.style.display = ""
-            } else {
-                label1.style.display = "none"
+        const updateNeedPayVisibility = () => {
+            const label1Visible = document.getElementById("label_1").style.display !== "none";
+            const label3Visible = document.getElementById("label_3").style.display !== "none";
+            const needPayRow = document.getElementById("need_pay_row");
+            if (needPayRow) {
+                needPayRow.style.display = (label1Visible || label3Visible) ? "" : "none";
             }
-        }
+        };
+
+        const showDebt = () => {
+            const label1 = document.getElementById("label_1");
+            label1.style.display = (label1.style.display === "none") ? "" : "none";
+            updateNeedPayVisibility();
+        };
 
         const showPaid = () => {
-            let label3 = document.getElementById("label_3")
-            if (label3.style.display == "none") {
-                label3.style.display = ""
-            } else {
-                label3.style.display = "none"
-            }
-        }
+            const label3 = document.getElementById("label_3");
+            label3.style.display = (label3.style.display === "none") ? "" : "none";
+            updateNeedPayVisibility();
+        };
+
         const showProfit = () => {
-            profit_hide = document.getElementById("profit-hide");
-            profit_show = document.getElementById("profit-show");
-            if (profit_hide.style.display == "none") {
+            const profit_hide = document.getElementById("profit-hide");
+            const profit_show = document.getElementById("profit-show");
+            if (profit_hide.style.display === "none") {
                 profit_hide.style.display = "";
                 profit_show.style.display = "none";
             } else {
                 profit_show.style.display = "";
                 profit_hide.style.display = "none";
             }
-        }
+        };
+
+        const exportInvoiceExcel = () => {
+            const showDebtFlag = document.getElementById("label_1").style.display !== "none" ? "1" : "0";
+            const showPaidFlag = document.getElementById("label_3").style.display !== "none" ? "1" : "0";
+            const showProfitFlag = document.getElementById("profit-show").style.display !== "none" ? "1" : "0";
+            const url = `actions/export_invoice_excel.php?invoice_no=${encodeURIComponent(invoiceNo)}&show_debt=${showDebtFlag}&show_paid=${showPaidFlag}&show_profit=${showProfitFlag}`;
+            window.location.href = url;
+        };
+
         const changeDate = (target) => {
+            if (target.querySelector("input")) return;
             target.innerHTML = "";
             const input = document.createElement("input");
             input.className = "form-control text-end fw-bold";
             input.value = datePrint;
-            input.addEventListener("focusout", () => saveDate(target, input.value))
+            let handled = false;
+            const commit = () => {
+                if (handled) return;
+                handled = true;
+                saveDate(target, input.value);
+            };
+            input.addEventListener("focusout", commit);
+            input.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    commit();
+                } else if (e.key === "Escape") {
+                    handled = true;
+                    target.textContent = datePrint;
+                }
+            });
             target.appendChild(input);
-            input.focus()
+            input.focus();
+        };
 
-        }
         const saveDate = async (dateDiv, value) => {
-            dateDiv.innerHTML = value
-            datePrint = value
-            const formData = new FormData;
-            formData.append("order_id", <?= $order_id ?>)
-            formData.append("date_custom", value)
+            dateDiv.textContent = value;
+            datePrint = value;
+            const formData = new FormData();
+            formData.append("order_id", orderId);
+            formData.append("date_custom", value);
             try {
                 const response = await fetch('actions/post_date_custom_invoice.php', {
                     method: 'POST',
                     body: formData
                 });
 
-                const result = await response.json(); // Đợi phản hồi JSON từ PHP
-                if (result.status === 'success') {
-                    console.log(result.message)
-                } else {
-                    console.log(result.message)
-                }
-
+                const result = await response.json();
+                console.log(result.message);
             } catch (error) {
-                console.log(error)
+                console.log(error);
             }
-        }
+        };
     </script>
 </body>
 

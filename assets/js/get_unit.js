@@ -2,24 +2,22 @@ const unitSelect = document.getElementById("unit");
 
 const getUnits = async () => {
     try {
-
-        response = await fetch(`actions/get_unit.php`);
+        const response = await fetch(`actions/get_unit.php`);
 
         const result = await response.json(); // Đợi phản hồi JSON từ PHP
         if (result.status === 'success') {
-            unitSelect.innerHTML = `<div class="alert alert-success">Lấy thành công</div>`;
-            let units = ""
+            let units = "";
             JSON.parse(result.message).forEach(unit => {
-                units = units + `<option value="${unit["name"]}">${unit["name"]}</option>`;
+                units = units + `<option value="${escapeHtml(unit["name"])}">${escapeHtml(unit["name"])}</option>`;
             });
-            unitSelect.innerHTML=units;
+            unitSelect.innerHTML = units;
         } else {
-            unitSelect.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+            unitSelect.innerHTML = `<option value="">Lỗi tải đơn vị tính</option>`;
         }
     } catch (error) {
-        console.log(error)
-        unitSelect.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+        console.log(error);
+        unitSelect.innerHTML = `<option value="">Lỗi kết nối hệ thống!</option>`;
     }
-}
+};
 
-getUnits("")
+getUnits();

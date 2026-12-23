@@ -5,7 +5,7 @@ customerForm.addEventListener("submit", async (e)=>{
     e.preventDefault()
     const formData = new FormData(customerForm);
     try {
-        response = await fetch(`actions/add_customer.php`,{
+        const response = await fetch(`actions/add_customer.php`,{
             method:"POST",
             body: formData
         });
@@ -14,7 +14,7 @@ customerForm.addEventListener("submit", async (e)=>{
         if (result.status === 'success') {
             const div = document.createElement("div")
             div.className = "alert alert-success";
-            div.innerHTML = result.message;
+            div.textContent = result.message;
             responseMessageCustomer.appendChild(div);
             customerForm.reset()
             setTimeout(() => {
@@ -24,7 +24,7 @@ customerForm.addEventListener("submit", async (e)=>{
         } else {
             const div = document.createElement("div")
             div.className = "alert alert-danger";
-            div.innerHTML = result.message;
+            div.textContent = result.message;
             responseMessageCustomer.appendChild(div);
             setTimeout(() => {
                 div.remove();
@@ -33,13 +33,13 @@ customerForm.addEventListener("submit", async (e)=>{
     } catch (error) {
         console.log(error)
         const div = document.createElement("div")
-        div.className = "alert alert-success";
-        div.innerHTML = "Lỗi kết nối máy chủ";
+        div.className = "alert alert-danger";
+        div.textContent = "Lỗi kết nối máy chủ";
         responseMessageCustomer.appendChild(div);
         setTimeout(() => {
             div.remove();
         }, 3000);
     }
-    getCustomers("")
+    getCustomers(searchValue || "")
     
 })

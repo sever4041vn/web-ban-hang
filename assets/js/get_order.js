@@ -1,7 +1,7 @@
 let currentOrderPage = 1;
 let currentOrderSearch = "";
 
-async function loadOrders(customer_name, page = 1, append = false) {
+async function loadOrders(customer_name = "", page = 1, append = false) {
     try {
         currentOrderSearch = customer_name;
         currentOrderPage = page;
@@ -16,25 +16,27 @@ async function loadOrders(customer_name, page = 1, append = false) {
         }
         const list = JSON.parse(orders.message);
         list.forEach(o => {
-            // Định dạng mã hóa đơn có số 0 phía trước nếu cần (ví dụ ID thành 4 số)
-            const formattedId = o.id.toString().padStart(4, '0');
+            const invoiceNo = escapeHtml(o.invoice_no);
+            const invoiceParam = encodeURIComponent(o.invoice_no);
+            const custName = escapeHtml(o.customer_name != "" ? o.customer_name : (o.customer_name_real || ""));
+            const address = escapeHtml(o.address || "");
             
             tbody.innerHTML += `
                 <tr>
-                    <td class="fw-bold text-primary">${o.invoice_no}</td>
+                    <td class="fw-bold text-primary">${invoiceNo}</td>
                     <td><small>${new Date(o.created_at).toLocaleString('vi-VN')}</small></td>
-                    <td>${o.customer_name!=""?o.customer_name:o.customer_name_real}</td>
-                    <td>${o.address}</td>
+                    <td>${custName}</td>
+                    <td>${address}</td>
                     <td class="fw-bold text-success">${Number(o.total_amount).toLocaleString()} ₫</td>
                     <td class="fw-bold text-info">${Number(o.extra_value_1).toLocaleString()} ₫</td>
                     <td class="fw-bold">${Number(o.paid_amount).toLocaleString()} ₫</td>
                     <td class="fw-bold ${o.debt_amount==0?"text-success":"text-danger"}">${Number(o.debt_amount).toLocaleString()} ₫</td>
                     <td class="text-center">
-                        <a href="print_invoice.php?invoice_no=${o.invoice_no}" class="btn btn-sm btn-outline-secondary" title="Xem & In">
+                        <a href="print_invoice.php?invoice_no=${invoiceParam}" class="btn btn-sm btn-outline-secondary" title="Xem & In">
                             <i class="bi bi-printer"></i> Xem lại
                         </a>
-                        <a href="order.php?invoice_no=${o.invoice_no}" class="btn btn-sm btn-success" title="Xem & In">
-                            <i class="bi bi-printer"></i> Sửa
+                        <a href="order.php?invoice_no=${invoiceParam}" class="btn btn-sm btn-success" title="Sửa hóa đơn">
+                            <i class="bi bi-pencil"></i> Sửa
                         </a>
                     </td>
                 </tr>

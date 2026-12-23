@@ -1,56 +1,80 @@
-const productIdSelect = document.getElementById("productSelect");
 const importForm = document.getElementById("importForm");
 const responseMessage = document.getElementById("response-message");
-const historyTableBody = document.getElementById("historyTableBody")
+const historyTableBody = document.getElementById("historyTableBody");
+const productNameInput = document.querySelector("#importForm .name");
+const productSearchBox = document.querySelector("#importForm .search-box");
 
-document.querySelector(".name").addEventListener("focusin", (e)=>toggleShowSearchBox(e.target,"show"))
-document.querySelector(".name").addEventListener("focusout", (e)=>toggleShowSearchBox(e.target,"hide"))
+productNameInput.addEventListener("focusin", (e) => toggleShowSearchBox(e.target, "show"));
+productNameInput.addEventListener("focusout", (e) => toggleShowSearchBox(e.target, "hide"));
+productNameInput.addEventListener("keydown", (e) => handleProductSearchKeydown(e, productSearchBox));
 
-const searchProducts = async (e) => {
-    let searchBox = e.target.parentNode.querySelector(".search-box");
-    const search = e.target.value;
-    let products = []
-    let productOption = '';
+const selectImportProduct = (wrapper, product) => {
+    wrapper.querySelector(".id").value = product.id;
+    wrapper.querySelector(".name").value = `${product.sku} - ${product.name}`;
+    const searchBox = wrapper.querySelector(".search-box");
+    if (searchBox) {
+        searchBox.style.display = "none";
+        searchBox._products = [];
+    }
+    const qtyInput = importForm.querySelector('input[name="quantity"]');
+    if (qtyInput) {
+        qtyInput.focus();
+        qtyInput.select();
+    }
+};
+
+const fetchImportProducts = async (inputEl) => {
+    const wrapper = inputEl.parentNode;
+    const searchBox = wrapper.querySelector(".search-box");
+    const search = inputEl.value.trim();
+    if (search === "") {
+        searchBox.innerHTML = "";
+        searchBox._products = [];
+        searchBox.style.display = "none";
+        return;
+    }
+
+    let products = [];
     try {
-        const response = await fetch(`actions/get_product.php?search=${search}`);
-        const result = await response.json(); // Đợi phản hồi JSON từ PHP
+        const response = await abortableFetch("import-products", `actions/get_product.php?mode=autocomplete&search=${encodeURIComponent(search)}`);
+        const result = await response.json();
         if (result.status === 'success') {
-            products= JSON.parse(result.message);
-        } else {
-            products = [];
+            products = JSON.parse(result.message);
         }
     } catch (error) {
+        if (error.name === 'AbortError') return;
         products = [];
     }
-    for (let i = 0; i < products.length; i++) {
-        productOption = productOption + `
-        <button onclick='setId(event, [${products[i]["id"]},"${products[i]["name"]}"])' class="btn border btn-primary">${products[i]["sku"]} - ${products[i]["name"]}</button>
-        `
-    }
-    if (productOption=="") {
-        searchBox.innerHTML = `<p>Không tìm thấy sản phẩm</p>`;
-    }else{
-        searchBox.innerHTML = productOption;
-    }
-}
 
-const setId = (e, product) => {
-    e.target.parentNode.parentNode.querySelector(".id").value = product[0]
-    e.target.parentNode.parentNode.querySelector(".name").value = product[1]
-}
+    renderProductDropdown(searchBox, products, search, (product) => selectImportProduct(wrapper, product), { showPrices: false });
+    if (document.activeElement === inputEl) {
+        searchBox.style.display = "block";
+    }
+};
 
-const toggleShowSearchBox = (target,action) => {
-    let searchBox =target.parentNode.querySelector(".search-box");
-    if (action=="show") {
-        searchBox.style.display = "block"
-    }else if(action == "hide"){
+const debouncedFetchImportProducts = debounce(fetchImportProducts, 250);
+
+const searchProducts = (e) => {
+    const inputEl = e.target;
+    inputEl.parentNode.querySelector(".id").value = "";
+    debouncedFetchImportProducts(inputEl);
+};
+
+const toggleShowSearchBox = (target, action) => {
+    const searchBox = target.parentNode.querySelector(".search-box");
+    if (!searchBox) return;
+    if (action == "show") {
+        if (searchBox.children.length > 0) {
+            searchBox.style.display = "block";
+        }
+    } else if (action == "hide") {
         setTimeout(() => {
-            searchBox.style.display = "none"
+            searchBox.style.display = "none";
         }, 150);
     }
-}
+};
 
-importForm.addEventListener("submit", async (e)=>{
+importForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const formData = new FormData(importForm);
 
@@ -60,40 +84,39 @@ importForm.addEventListener("submit", async (e)=>{
             body: formData
         });
 
-        const result = await response.json(); // Đợi phản hồi JSON từ PHP
+        const result = await response.json();
 
         if (result.status === 'success') {
-            responseMessage.innerHTML = `<div class="alert alert-success">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-success">${escapeHtml(result.message)}</div>`;
         } else {
-            responseMessage.innerHTML = `<div class="alert alert-danger">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(result.message)}</div>`;
         }
         loadHistory();
         importForm.reset();
     } catch (error) {
-        console.log(error)
+        console.log(error);
         responseMessage.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
     }
-})
+});
 
 const loadHistory = async () => {
     try {
-        response = await fetch(`actions/get_stock_history.php`);
+        const response = await fetch(`actions/get_stock_history.php`);
 
-        const result = await response.json(); // Đợi phản hồi JSON từ PHP
+        const result = await response.json();
         if (result.status === 'success') {
-            historyTableBody.innerHTML = `<div class="alert alert-success">Lấy thành công</div>`;
-            let logs = ""
+            let logs = "";
             JSON.parse(result.message).forEach(log => {
-                logs = logs + `<tr><td><small>${log.created_at}</small></td><td class="fw-bold">${log.product_name}</td><td><span class="text-success">+${log.quantity}</span></td><td>${log.note}</td></tr>`;
+                logs = logs + `<tr><td><small>${escapeHtml(log.created_at)}</small></td><td class="fw-bold">${escapeHtml(log.product_name)}</td><td><span class="text-success">+${escapeHtml(log.quantity)}</span></td><td>${escapeHtml(log.note || "")}</td></tr>`;
             });
-            historyTableBody.innerHTML=logs;
+            historyTableBody.innerHTML = logs;
         } else {
-            historyTableBody.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+            historyTableBody.innerHTML = `<tr><td colspan="4"><div class="alert alert-danger mb-0">Lỗi kết nối hệ thống!</div></td></tr>`;
         }
     } catch (error) {
-        console.log(error)
-        historyTableBody.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+        console.log(error);
+        historyTableBody.innerHTML = `<tr><td colspan="4"><div class="alert alert-danger mb-0">Lỗi kết nối hệ thống!</div></td></tr>`;
     }
-}
+};
 
-loadHistory()
+loadHistory();

@@ -6,11 +6,12 @@
     <title>Thêm Sản Phẩm</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
+<body>
 <?php require("header.html"); ?>
 <div class="container mt-4">
-    <div class="card shadow">
+    <div class="card shadow mb-4">
         <div class="card-header bg-primary text-white">
-            <h5 class="mb-0">📦 Thêm Sản Phẩm Mới Bằng File csv</h5>
+            <h5 class="mb-0">📦 Thêm Sản Phẩm Mới Bằng File Excel (.xlsx)</h5>
         </div>
         <div class="card-body">
             <form id="add-product-file" method="POST">
@@ -82,4 +83,6 @@
 <script src="./assets/js/add_product_file.js"></script>
 <script src="./assets/js/get_unit.js"></script>
 <script src="./assets/js/get_category.js"></script>
+</body>
+</html>
 

@@ -1,9 +1,10 @@
 <?php
 require_once '../config/db.php';
+header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $product_id = $_POST['product_id'];
-    $product_name = $_POST['product_name'];
+    $product_id = $_POST['product_id'] ?? '';
+    $product_name = $_POST['product_name'] ?? '';
 
 
     if ($product_id=="" || $product_name =="") {

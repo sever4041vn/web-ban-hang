@@ -18,7 +18,7 @@ async function loadRevenue() {
         const tbody = document.getElementById('revenueTableBody');
         tbody.innerHTML = data.orders.map(o => `
             <tr>
-                <td class="fw-bold">${o.invoice_no}</td>
+                <td class="fw-bold">${escapeHtml(o.invoice_no)}</td>
                 <td>${new Date(o.created_at).toLocaleString('vi-VN')}</td>
                 <td class="text-end fw-bold">${Number(o.profit_amount).toLocaleString()} ₫</td>
                 <td class="text-end fw-bold">${Number(o.final_amount).toLocaleString()} ₫</td>

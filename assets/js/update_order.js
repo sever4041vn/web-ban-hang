@@ -1,62 +1,92 @@
-const productIdSelect = document.getElementById("productSelect");
-const customerIdSelect = document.getElementById("customerSelect");
 const responseMessage = document.getElementById("response-message");
 const parsedUrl = new URL(window.location.href);
 const params = new URLSearchParams(parsedUrl.search);
 const invoice_no = params.get("invoice_no");
-let selectProductCache = [];
-document.addEventListener("keypress",(e)=>{
-    if (e.key=="Enter") {
-        addToTable();
+let rowCounter = 0;
+
+// Khi nhấn Enter bên trong bảng sản phẩm: nếu dòng cuối đang trống thì chuyển nhanh sang dòng trống đó, ngược lại thêm dòng mới
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.closest("#invoiceItems") && !e.target.closest("button")) {
+        const currentRow = e.target.closest("tr");
+        const searchBox = currentRow?.querySelector(".search-box");
+        if (e.target.classList.contains("name") && searchBox && searchBox.style.display !== "none" && (searchBox._products?.length || 0) > 0) {
+            return;
+        }
+        e.preventDefault();
+        const rows = document.querySelectorAll("#invoiceItems tr");
+        const lastRow = rows[rows.length - 1];
+        if (lastRow && lastRow !== currentRow && lastRow.querySelector(".name")?.value.trim() === "") {
+            lastRow.querySelector(".name").focus();
+        } else {
+            addToTable();
+        }
     }
-})
+});
 
+document.querySelector(".name").addEventListener("focusin", (e) => toggleShowSearchBox(e.target, "show"));
+document.querySelector(".name").addEventListener("focusout", (e) => toggleShowSearchBox(e.target, "hide"));
 
-document.querySelector(".name").addEventListener("focusin", (e)=>toggleShowSearchBox(e.target,"show"))
-document.querySelector(".name").addEventListener("focusout", (e)=>toggleShowSearchBox(e.target,"hide"))
-
-const searchCustomersImmediate = async (e) => {
-    let searchBox = e.target.parentNode.querySelector(".search-box");
-    e.target.parentNode.parentNode.querySelector(".id").value = 1
-    const search = e.target.value;
-    let customers = []
-    let customerOption = '';
+const fetchCustomers = async (inputEl) => {
+    const wrapper = inputEl.parentNode;
+    const searchBox = wrapper.querySelector(".search-box");
+    const search = inputEl.value;
+    let customers = [];
     try {
         const response = await abortableFetch("update-order-customers", `actions/get_customer.php?search=${encodeURIComponent(search)}`);
-        const result = await response.json(); // Đợi phản hồi JSON từ PHP
+        const result = await response.json();
         if (result.status === 'success') {
-            customers= JSON.parse(result.message);
-        } else {
-            customers = [];
+            customers = JSON.parse(result.message);
         }
     } catch (error) {
+        if (error.name === 'AbortError') return;
         customers = [];
     }
-    for (let i = 0; i < customers.length; i++) {
-        customerOption = customerOption + `
-        <button onclick='setId(event, [${customers[i]["id"]},"${customers[i]["name"]}"])' class="btn border btn-primary">${customers[i]["id"]} - ${customers[i]["name"]}</button>
-        `
+
+    searchBox.innerHTML = "";
+    if (customers.length === 0) {
+        searchBox.innerHTML = `<p class="mb-0 p-2 text-muted">Không tìm thấy khách hàng</p>`;
+        if (document.activeElement === inputEl) searchBox.style.display = "block";
+        return;
     }
-    if (customerOption=="") {
-        searchBox.innerHTML = `<p>Không tìm thấy khách hàng</p>`;
-    }else{
-        searchBox.innerHTML = customerOption;
-    }
-}
+
+    const fragment = document.createDocumentFragment();
+    customers.forEach((customer) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn border btn-primary text-start";
+        btn.textContent = `${customer.id} - ${customer.name}`;
+        btn.addEventListener("mousedown", (ev) => {
+            ev.preventDefault();
+            wrapper.querySelector(".id").value = customer.id;
+            wrapper.querySelector(".name").value = customer.name;
+            const addrInput = document.getElementById("address");
+            if (addrInput && !addrInput.value.trim() && customer.address) {
+                addrInput.value = customer.address;
+            }
+            searchBox.style.display = "none";
+        });
+        fragment.appendChild(btn);
+    });
+    searchBox.appendChild(fragment);
+    if (document.activeElement === inputEl) searchBox.style.display = "block";
+};
 
 // debounce: chỉ gọi API sau khi ngừng gõ ~250ms
-const searchCustomers = debounce(searchCustomersImmediate, 250)
+const debouncedFetchCustomers = debounce(fetchCustomers, 250);
 
-const setId = (e, customer) => {
-    e.target.parentNode.parentNode.querySelector(".id").value = customer[0]
-    e.target.parentNode.parentNode.querySelector(".name").value = customer[1]
-}
+const searchCustomers = (e) => {
+    const inputEl = e.target;
+    const idInput = inputEl.parentNode.querySelector(".id");
+    idInput.value = inputEl.value.trim() !== "" ? 1 : "";
+    debouncedFetchCustomers(inputEl);
+};
 
 const addToTable = (data) => {
     const cost_price = 0;
     const selling_price = 0;
 
-    if (data===undefined){
+    if (data === undefined) {
+        const rowId = ++rowCounter;
         const tr = document.createElement("tr");
         tr.innerHTML = `
                                 <td class="d-none">
@@ -64,217 +94,234 @@ const addToTable = (data) => {
                                     <input class="isChanged" type="checkbox">
                                 </td>
                                 <td class="position-relative">
-                                    <input oninput="searchProducts(event)" class="name form-control" type="text">
-                                    <div style="display: none;" class="z-3 l-0 w-100 search-box bg-white position-absolute row"></div>
+                                    <input oninput="searchProducts(event)" class="name form-control" type="text" placeholder="Nhập tên hoặc mã SP..." autocomplete="off">
+                                    <div class="search-box product-dropdown position-absolute"></div>
                                 </td>
                                 <td>
                                     <input class="unit form-control" type="text">
                                 </td>
                                 <td>
-                                    <input type="number" class="form-control qty-input" value="1" min="1" onchange="calculateRow(this)">
+                                    <input type="number" step="any" class="form-control qty-input" value="1" min="0" oninput="calculateRow(this)" onchange="calculateRow(this)">
                                 </td>
                                 <td class="selling-price-cotainer">
-                                    <input type="text" class="form-control selling-price-input" value="${Number(selling_price).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this.parentNode.querySelector('.selling-price-input'))">
+                                    <input type="text" class="form-control selling-price-input" value="${Number(selling_price).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this)">
                                     <input type="hidden" class="form-control selling-price" value="${selling_price}">
                                 </td>
-                                <td class="selling-price-cotainer" class="position-relative">
-                                    <input type="text" class="form-control selling-price-input" value="${Number(selling_price).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this.parentNode.querySelector('.selling-price-input'))">
+                                <td class="selling-price-cotainer position-relative">
+                                    <input type="text" class="form-control selling-price-input" value="${Number(selling_price).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this)">
                                     <input type="hidden" class="form-control selling-price" value="${selling_price}">
                                 </td>
                                 <td class="subtotal fw-bold">
                                     <div class="form-check m-0">
-                                        <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" id="price_1" value="${0}" onchange="updateSubTotal(event);" checked>
-                                        <label class="form-check-label text-primary" >
-                                            <p class="subtotal_choice">${Number(0).toLocaleString('vi-VN')} ₫</p>
+                                        <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" name="price_choice_${rowId}" id="price_1_${rowId}" data-choice="1" value="0" onchange="updateSubTotal(event);" checked>
+                                        <label class="form-check-label text-primary" for="price_1_${rowId}">
+                                            <p class="subtotal_choice mb-0">${Number(0).toLocaleString('vi-VN')} ₫</p>
                                         </label>
                                     </div>
                                     <div class="form-check m-0">
-                                        <input style="cursor: pointer;" class="form-check-input price-radio" id="price_2" value="${0}" type="radio" onchange="updateSubTotal(event);">
-                                        <label class="form-check-label text-success">
-                                            <p class="subtotal_choice">${Number(0).toLocaleString('vi-VN')} ₫</p>
+                                        <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" name="price_choice_${rowId}" id="price_2_${rowId}" data-choice="2" value="0" onchange="updateSubTotal(event);">
+                                        <label class="form-check-label text-success" for="price_2_${rowId}">
+                                            <p class="subtotal_choice mb-0">${Number(0).toLocaleString('vi-VN')} ₫</p>
                                         </label>
                                     </div>
                                 </td>
                                 <td>                 
                                     <p class="mb-0 form-control cost-price-input-p" data-price="0" data-show="true">* ₫</p>
                                     <input type="hidden" class="form-control cost-price" value="${cost_price}" onchange="calculateRow(this)">
-                                    <button class="btn btn-sm btn-outline-warning" onclick="showCostPrice(this)">Hiện giá nhập</button>    
+                                    <button type="button" class="btn btn-sm btn-outline-warning" onclick="showCostPrice(this)">Hiện giá nhập</button>    
                                 </td>
                                 <td>
-                                    <button class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">Xóa</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">Xóa</button>
                                 </td>
                         `;
         document.getElementById('invoiceItems').appendChild(tr);
-        tr.querySelector(".name").addEventListener("focusin", (e)=>toggleShowSearchBox(e.target,"show"))
-        tr.querySelector(".name").addEventListener("focusout", (e)=>toggleShowSearchBox(e.target,"hide"))
-        tr.querySelector(".name").focus();
-    }else{
-
-        data.forEach(item=>{
-            // console.log(item)
+        const nameInput = tr.querySelector(".name");
+        const productSearchBox = tr.querySelector(".search-box");
+        nameInput.addEventListener("focusin", (e) => toggleShowSearchBox(e.target, "show"));
+        nameInput.addEventListener("focusout", (e) => toggleShowSearchBox(e.target, "hide"));
+        nameInput.addEventListener("keydown", (e) => handleProductSearchKeydown(e, productSearchBox));
+        nameInput.focus();
+    } else {
+        data.forEach(item => {
+            const rowId = ++rowCounter;
             const tr = document.createElement("tr");
+            const safeName = escapeHtml(item["name"]);
+            const safeUnit = escapeHtml(item["unit"]);
+            const p1 = Number(item["selling_price_1"]) || 0;
+            const p2 = Number(item["selling_price_2"]) || 0;
+            const qty = Number(item["quantity"]) || 0;
+            const isChoice2 = Number(item["choice"]) === 2;
+
             tr.innerHTML = `
                                     <td class="d-none">
-                                        <input class="id form-control" type="number" value="${item["product_id"]}">
+                                        <input class="id form-control" type="number" value="${escapeHtml(item["product_id"])}">
                                         <input class="isChanged" type="checkbox" checked>
                                     </td>
                                     <td class="position-relative">
-                                        <input oninput="searchProducts(event)" class="name form-control" type="text" value="${item["name"]}">
-                                        <div style="display: none;" class="z-3 l-0 w-100 search-box bg-white position-absolute row"></div>
+                                        <input oninput="searchProducts(event)" class="name form-control" type="text" value="${safeName}" placeholder="Nhập tên hoặc mã SP..." autocomplete="off">
+                                        <div class="search-box product-dropdown position-absolute"></div>
                                     </td>
                                     <td>
-                                        <input class="unit form-control" type="text" value="${item["unit"]}">
+                                        <input class="unit form-control" type="text" value="${safeUnit}">
                                     </td>
                                     <td>
-                                        <input type="number" value="${Number(item["quantity"])}" class="form-control qty-input" onchange="calculateRow(this)">
+                                        <input type="number" step="any" value="${qty}" class="form-control qty-input" oninput="calculateRow(this)" onchange="calculateRow(this)">
                                     </td>
                                     <td class="selling-price-cotainer">
-                                        <input type="text" class="form-control selling-price-input" value="${Number(item["selling_price_1"]).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this.parentNode.querySelector('.selling-price-input'))">
+                                        <input type="text" class="form-control selling-price-input" value="${p1.toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this)">
                                         <input type="hidden" class="form-control selling-price" value="${item["selling_price_1"]}">
                                     </td>
-                                    <td class="selling-price-cotainer" class="position-relative">
-                                        <input type="text" class="form-control selling-price-input" value="${Number(item["selling_price_2"]).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this.parentNode.querySelector('.selling-price-input'))">
+                                    <td class="selling-price-cotainer position-relative">
+                                        <input type="text" class="form-control selling-price-input" value="${p2.toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this)">
                                         <input type="hidden" class="form-control selling-price" value="${item["selling_price_2"]}">
                                     </td>
                                     <td class="subtotal fw-bold">
                                         <div class="form-check m-0">
-                                            <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" id="price_1" value="${item["selling_price_1"]*item["quantity"]}" onchange="updateSubTotal(event);" ${item["choice"]==1?"checked":""}>
-                                            <label class="form-check-label text-primary" >
-                                                <p class="subtotal_choice">${Number(item["selling_price_1"]*item["quantity"]).toLocaleString('vi-VN')} ₫</p>
+                                            <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" name="price_choice_${rowId}" id="price_1_${rowId}" data-choice="1" value="${p1 * qty}" onchange="updateSubTotal(event);" ${!isChoice2 ? "checked" : ""}>
+                                            <label class="form-check-label text-primary" for="price_1_${rowId}">
+                                                <p class="subtotal_choice mb-0">${(p1 * qty).toLocaleString('vi-VN')} ₫</p>
                                             </label>
                                         </div>
                                         <div class="form-check m-0">
-                                            <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" id="price_2" value="${item["selling_price_2"]*item["quantity"]}" onchange="updateSubTotal(event);"  ${item["choice"]==2?"checked":""}>
-                                            <label class="form-check-label text-success">
-                                                <p class="subtotal_choice">${Number(item["selling_price_2"]*item["quantity"]).toLocaleString('vi-VN')} ₫</p>
+                                            <input style="cursor: pointer;" class="form-check-input price-radio" type="radio" name="price_choice_${rowId}" id="price_2_${rowId}" data-choice="2" value="${p2 * qty}" onchange="updateSubTotal(event);" ${isChoice2 ? "checked" : ""}>
+                                            <label class="form-check-label text-success" for="price_2_${rowId}">
+                                                <p class="subtotal_choice mb-0">${(p2 * qty).toLocaleString('vi-VN')} ₫</p>
                                             </label>
                                         </div>
                                     </td>
                                     <td>                 
-                                        <p class="mb-0 form-control cost-price-input-p" data-price="${item["cost_price"]}" data-show="true">* ₫</p>
-                                        <input type="hidden" class="form-control cost-price" value="${item["cost_price"]}" onchange="calculateRow(this)">
-                                        <button class="btn btn-sm btn-outline-warning" onclick="showCostPrice(this)">Hiện giá nhập</button>    
+                                        <p class="mb-0 form-control cost-price-input-p" data-price="${escapeHtml(item["cost_price"])}" data-show="true">* ₫</p>
+                                        <input type="hidden" class="form-control cost-price" value="${escapeHtml(item["cost_price"])}" onchange="calculateRow(this)">
+                                        <button type="button" class="btn btn-sm btn-outline-warning" onclick="showCostPrice(this)">Hiện giá nhập</button>    
                                     </td>
                                     <td>
-                                        <button class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">Xóa</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">Xóa</button>
                                     </td>
-                            `;  
+                            `;
 
-                            document.getElementById('invoiceItems').appendChild(tr);
-                            tr.querySelector(".name").addEventListener("focusin", (e)=>toggleShowSearchBox(e.target,"show"))
-                            tr.querySelector(".name").addEventListener("focusout", (e)=>toggleShowSearchBox(e.target,"hide"))
-                            tr.querySelector(".name").focus();
-                            calculateRow(tr.querySelector(".selling-price-input"));
-                        })
+            document.getElementById('invoiceItems').appendChild(tr);
+            const nameInput = tr.querySelector(".name");
+            const productSearchBox = tr.querySelector(".search-box");
+            nameInput.addEventListener("focusin", (e) => toggleShowSearchBox(e.target, "show"));
+            nameInput.addEventListener("focusout", (e) => toggleShowSearchBox(e.target, "hide"));
+            nameInput.addEventListener("keydown", (e) => handleProductSearchKeydown(e, productSearchBox));
+        });
     }
-}
+};
 
-const toggleShowSearchBox = (target,action) => {
-    let searchBox =target.parentNode.querySelector(".search-box");
-    if (action=="show") {
-        searchBox.style.display = "block"
-    }else if(action == "hide"){
-        if (selectProductCache.length != 0) {
-            addToRow(selectProductCache[0],selectProductCache[1])
+const toggleShowSearchBox = (target, action) => {
+    const searchBox = target.parentNode.querySelector(".search-box");
+    if (!searchBox) return;
+    if (action == "show") {
+        if (searchBox.children.length > 0) {
+            searchBox.style.display = "block";
         }
+    } else if (action == "hide") {
         setTimeout(() => {
-            searchBox.style.display = "none"
-        }, 100);
+            searchBox.style.display = "none";
+        }, 120);
     }
-}
+};
 
-const searchProductsImmediate = async (e) => {
-    let searchBox = e.target.parentNode.querySelector(".search-box");
-    const search = e.target.value;
-    const id = e.target.closest("tr").querySelector(".id");
-    const cost_price_p = e.target.closest("tr").querySelector(".cost-price-input-p");
-    const cost_price = e.target.closest("tr").querySelector(".cost-price");
-    const selling_price_cotainers = e.target.closest("tr").querySelectorAll(".selling-price-cotainer");
-    id.value = 1;
-    cost_price_p.innerHTML = "* ₫";
-    cost_price_p.setAttribute("data-show", "true")
-    cost_price_p.setAttribute("data-price", 0)
-    cost_price.value =0;
-    for (let i = 1; i < selling_price_cotainers.length; i++) {
-        selling_price_cotainers[i].innerHTML = `
-            <input type="text" class="form-control selling-price-input" value="0" oninput="formatCurrency(this);calculateRow(this.parentNode.querySelector('.selling-price-input'))">
-            <input type="hidden" class="form-control selling-price" value="0">
-        `
+const fetchProducts = async (inputEl) => {
+    const row = inputEl.closest("tr");
+    const searchBox = inputEl.parentNode.querySelector(".search-box");
+    const search = inputEl.value.trim();
+    if (search === "") {
+        searchBox.innerHTML = "";
+        searchBox._products = [];
+        searchBox.style.display = "none";
+        return;
     }
-    let products = []
-    let productOption = '';
+    let products = [];
     try {
-        const response = await abortableFetch("update-order-products", `actions/get_product.php?search=${encodeURIComponent(search)}`);
-        const result = await response.json(); // Đợi phản hồi JSON từ PHP
+        const response = await abortableFetch("update-order-products", `actions/get_product.php?mode=autocomplete&search=${encodeURIComponent(search)}`);
+        const result = await response.json();
         if (result.status === 'success') {
-            products= JSON.parse(result.message);
-        } else {
-            products = [];
+            products = JSON.parse(result.message);
         }
     } catch (error) {
+        if (error.name === 'AbortError') return;
         products = [];
     }
-    for (let i = 0; i < products.length; i++) {
-        productOption = productOption + `
-            <button onmouseover='selectProductCache=[event,[${products[i]["id"]},"${products[i]["name"].replace(/\n/g, "")}","${products[i]["unit"]}",${products[i]["cost_price"]},${products[i]["selling_price_1"]},${products[i]["selling_price_2"]}]]' class="btn border btn-primary">${products[i]["sku"]} - ${products[i]["name"]}</button>
-        `
-    }
-    if (productOption=="") {
-        searchBox.innerHTML = `<p>Không tìm thấy sản phẩm</p>`;
-    }else{
-        searchBox.innerHTML = productOption;
-    }
-}
-// debounce: chỉ gọi API sau khi ngừng gõ ~250ms
-const searchProducts = debounce(searchProductsImmediate, 250)
 
-const addToRow = (e, data) => {
-    selectProductCache = [];
-    const row = e.target.closest('tr');
+    renderProductDropdown(searchBox, products, search, (product) => addToRow(row, product), { showPrices: true });
+    if (document.activeElement === inputEl) {
+        searchBox.style.display = "block";
+    }
+};
+
+// debounce: chỉ gọi API sau khi ngừng gõ ~250ms
+const debouncedFetchProducts = debounce(fetchProducts, 250);
+
+const searchProducts = (e) => {
+    const inputEl = e.target;
+    const row = inputEl.closest("tr");
+    const id = row.querySelector(".id");
+    const cost_price_p = row.querySelector(".cost-price-input-p");
+    const cost_price = row.querySelector(".cost-price");
+    const selling_price_cotainers = row.querySelectorAll(".selling-price-cotainer");
+
+    id.value = 1;
+    cost_price_p.textContent = "* ₫";
+    cost_price_p.setAttribute("data-show", "true");
+    cost_price_p.setAttribute("data-price", 0);
+    cost_price.value = 0;
+
+    // Reset cả Đơn giá 1 và Đơn giá 2 (bắt đầu từ 0)
+    for (let i = 0; i < selling_price_cotainers.length; i++) {
+        selling_price_cotainers[i].innerHTML = `
+            <input type="text" class="form-control selling-price-input" value="0" oninput="formatCurrency(this);calculateRow(this)">
+            <input type="hidden" class="form-control selling-price" value="0">
+        `;
+    }
+    calculateRow(inputEl);
+    debouncedFetchProducts(inputEl);
+};
+
+const addToRow = (row, product) => {
     const id = row.querySelector(".id");
     const isChanged = row.querySelector(".isChanged");
     const name = row.querySelector(".name");
     const unit = row.querySelector(".unit");
     const cost_price_p = row.querySelector(".cost-price-input-p");
     const cost_price = row.querySelector(".cost-price");
-    const selling_price = row.querySelector(".selling-price");
     const selling_price_cotainers = row.querySelectorAll(".selling-price-cotainer");
-    id.value = data[0];
-    // ẩn cửa sổ search
-    name.value = "";
-    toggleShowSearchBox(name,"hide")
-    name.value = data[1];
-    unit.value = data[2];
-    cost_price_p.innerText = "* ₫";
-    cost_price_p.setAttribute("data-show", "true");
-    cost_price_p.setAttribute("data-price", data[3]);
-    cost_price.value = data[3];
-    for (let i = 0; i < selling_price_cotainers.length; i++) {
-        selling_price_cotainers[i].innerHTML = `
-            <input type="text" class="form-control selling-price-input" value="${Number(data[i+4]).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this.parentNode.querySelector('.selling-price-input'))">
-            <input type="hidden" class="form-control selling-price" value="${data[i+4]}">
-        `
+    const searchBox = name.parentNode.querySelector(".search-box");
+
+    id.value = product.id;
+    if (searchBox) {
+        searchBox.style.display = "none";
+        searchBox._products = [];
     }
-    // console.log(data)
-    calculateRow(e.target);
+    name.value = String(product.name || "").replace(/\r?\n/g, " ");
+    unit.value = product.unit || "";
+    cost_price_p.textContent = "* ₫";
+    cost_price_p.setAttribute("data-show", "true");
+    cost_price_p.setAttribute("data-price", product.cost_price);
+    cost_price.value = product.cost_price;
+
+    const prices = [product.selling_price_1, product.selling_price_2];
+    for (let i = 0; i < selling_price_cotainers.length; i++) {
+        const priceVal = prices[i] ?? 0;
+        selling_price_cotainers[i].innerHTML = `
+            <input type="text" class="form-control selling-price-input" value="${Number(priceVal).toLocaleString('vi-VN')}" oninput="formatCurrency(this);calculateRow(this)">
+            <input type="hidden" class="form-control selling-price" value="${priceVal}">
+        `;
+    }
+
+    calculateRow(name);
     if (!isChanged.checked) {
         addToTable();
         isChanged.checked = true;
     }
     row.querySelector(".qty-input").focus();
     row.querySelector(".qty-input").select();
-} 
+};
 
 const updateSubTotal = (e) => {
-    const selling_price_cotainer = e.target.closest("td")
-    if(e.target.id=="price_1"){
-        selling_price_cotainer.querySelector("#price_2").checked = false
-    }else if(e.target.id=="price_2"){
-        selling_price_cotainer.querySelector("#price_1").checked = false
-    }
-
     calculateRow(e.target);
-}
+};
 
 function removeRow(btn) {
     btn.closest('tr').remove();
@@ -283,119 +330,115 @@ function removeRow(btn) {
 
 function showCostPrice(btn) {
     const cost_price_input_p = btn.parentNode.parentNode.querySelector(".cost-price-input-p");
-    if (cost_price_input_p.getAttribute("data-show")=="true") {
+    if (cost_price_input_p.getAttribute("data-show") == "true") {
         cost_price_input_p.innerText = `${Intl.NumberFormat('vi-VN').format(cost_price_input_p.getAttribute("data-price"))} ₫`;
-        cost_price_input_p.setAttribute("data-show", "false")
-    }else{
+        cost_price_input_p.setAttribute("data-show", "false");
+    } else {
         cost_price_input_p.innerText = `* ₫`;
-        cost_price_input_p.setAttribute("data-show", "true")
+        cost_price_input_p.setAttribute("data-show", "true");
     }
 }
 
 function calculateRow(input) {
     const row = input.closest('tr');
-    const qty = row.querySelector('.qty-input').value;
+    if (!row) return;
+    const qty = Number(row.querySelector('.qty-input').value) || 0;
     const selling_prices = row.querySelectorAll('.selling-price');
     const subtotal_choices = row.querySelector('.subtotal').querySelectorAll("div");
     for (let i = 0; i < subtotal_choices.length; i++) {
-        const subtotal = selling_prices[i].value * qty
+        const price = Number(selling_prices[i]?.value) || 0;
+        const subtotal = price * qty;
         subtotal_choices[i].querySelector("input").value = subtotal;
         subtotal_choices[i].querySelector("p").innerText = subtotal.toLocaleString('vi-VN') + " ₫";
     }
     updateTotal();
 }
 
-function updateTotal() {
+function updateTotal(recalcAmount2 = true) {
     let total = 0;
-    let totalDisplay = document.getElementById('totalDisplay')
-    let amount1 = document.getElementById('amount_1')
-    let amount2 = document.getElementById('amount_2')
-    let paid = document.getElementById('paid')
+    const totalDisplay = document.getElementById('totalDisplay');
+    const amount1 = document.getElementById('amount_1');
+    const amount2 = document.getElementById('amount_2');
+    const paid = document.getElementById('paid');
     document.querySelectorAll('#invoiceItems tr').forEach(row => {
-        const qty = row.querySelector('.qty-input').value;
+        const qty = Number(row.querySelector('.qty-input').value) || 0;
         const selling_prices = row.querySelectorAll('.selling-price');
         const price_radio_checked = row.querySelector('.price-radio:checked');
-        if (price_radio_checked.id == "price_1") {
-            total += qty * selling_prices[0].value;
-        }else{
-            total += qty * selling_prices[1].value;
+        if (!price_radio_checked || price_radio_checked.dataset.choice == "1") {
+            total += qty * (Number(selling_prices[0]?.value) || 0);
+        } else {
+            total += qty * (Number(selling_prices[1]?.value) || 0);
         }
     });
     totalDisplay.innerText = (total).toLocaleString('vi-VN') + " ₫";
-    amount2.parentNode.querySelector(".amount").value = Intl.NumberFormat('vi-VN').format(total + (amount1.value)*1 - (paid.value)*1)
-    formatCurrency(amount2.parentNode.querySelector(".amount"))
+    if (recalcAmount2) {
+        amount2.parentNode.querySelector(".amount").value = Intl.NumberFormat('vi-VN').format(total + (Number(amount1.value) || 0) - (Number(paid.value) || 0));
+        formatCurrency(amount2.parentNode.querySelector(".amount"));
+    }
 }
 
 const updateTable = async () => {
-    const parsedUrl = new URL(window.location.href);
-    const params = new URLSearchParams(parsedUrl.search);
-    const invoice_no = params.get("invoice_no");
     try {
-        response = await fetch(`actions/get_order.php?invoice_no=${invoice_no}`);
+        const response = await fetch(`actions/get_order.php?invoice_no=${encodeURIComponent(invoice_no || '')}`);
 
-        const result = await response.json(); // Đợi phản hồi JSON từ PHP
+        const result = await response.json();
         if (result.status === 'success') {
-            responseMessage.innerHTML = `<div class="alert alert-success">Lấy thành công</div>`;
-            let products = ""
-            const orderJson= JSON.parse(result.message);
-            const itemsJson= JSON.parse(result.items);
+            const orderJson = JSON.parse(result.message);
+            const itemsJson = JSON.parse(result.items);
 
-            if (orderJson.id) {
+            if (orderJson && orderJson.id) {
                 responseMessage.innerHTML = ``;
                 addToTable(itemsJson);
-                let customerName = document.getElementById("customer_name")
-                customerName.value = orderJson["customer_name"]
-                let customerId = document.getElementById("id")
-                customerId.value = orderJson["customer_id"]
-                let customerAdrress = document.getElementById("address")
-                customerAdrress.value = orderJson["address"]
-                let label1 = document.getElementById('label_1')
-                label1.value = orderJson["extra_label_1"]
-                let label2 = document.getElementById('label_2')
-                label2.value = orderJson["extra_label_2"]
-                let label3 = document.getElementById('label_3')
-                label3.value = orderJson["extra_label_3"]
-                let amount1 = document.getElementById('amount_1')
-                amount1.parentNode.querySelector(".amount").value = Math.trunc(orderJson["extra_value_1"])
-                let paid = document.getElementById('paid')
-                paid.parentNode.querySelector(".amount").value = Math.trunc(orderJson["paid_amount"])
-                let amount2 = document.getElementById('amount_2')
-                amount2.parentNode.querySelector(".amount").value = Math.trunc(orderJson["debt_amount"])
-                formatCurrency(amount1.parentNode.querySelector(".amount"))
-                formatCurrency(paid.parentNode.querySelector(".amount"))
-                formatCurrency(amount2.parentNode.querySelector(".amount"))
-                updateTotal()
-            }else{
+                document.getElementById("customer_name").value = orderJson["customer_name"] || "";
+                document.getElementById("id").value = orderJson["customer_id"] || "";
+                document.getElementById("address").value = orderJson["address"] || "";
+                document.getElementById('label_1').value = orderJson["extra_label_1"] || "Tổng công nợ trước:";
+                document.getElementById('label_2').value = orderJson["extra_label_2"] || "Tổng cộng thanh toán: ";
+                document.getElementById('label_3').value = orderJson["extra_label_3"] || "Đã thanh toán:";
+
+                const amount1 = document.getElementById('amount_1');
+                amount1.parentNode.querySelector(".amount").value = Math.trunc(orderJson["extra_value_1"] || 0);
+                const paid = document.getElementById('paid');
+                paid.parentNode.querySelector(".amount").value = Math.trunc(orderJson["paid_amount"] || 0);
+                const amount2 = document.getElementById('amount_2');
+                amount2.parentNode.querySelector(".amount").value = Math.trunc(orderJson["debt_amount"] || 0);
+
+                formatCurrency(amount1.parentNode.querySelector(".amount"));
+                formatCurrency(paid.parentNode.querySelector(".amount"));
+                formatCurrency(amount2.parentNode.querySelector(".amount"));
+                // Chỉ tính lại hiển thị tổng toa hàng, giữ nguyên debt_amount đã lưu từ DB
+                updateTotal(false);
+            } else {
                 responseMessage.innerHTML = `<div class="alert alert-danger">Không tìm thấy đơn hàng!</div>`;
             }
         } else {
             responseMessage.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
         }
     } catch (error) {
-        console.log(error)
+        console.log(error);
         responseMessage.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
     }
-}
+};
+
 async function submitInvoice() {
-    if(document.getElementById("id").value == ""){
+    if (document.getElementById("customer_name").value.trim() == "" && document.getElementById("id").value == "") {
         responseMessage.innerHTML = `<div class="alert alert-danger">Vui lòng nhập tên khách hàng</div>`;
         return;
     }
     let fail = false;
     const customer = {
-        customer_id: document.getElementById("id").value,
+        customer_id: document.getElementById("id").value || 1,
         customer_name: document.getElementById("customer_name").value,
         address: document.getElementById("address").value,
     };
     const items = [];
     document.querySelectorAll('#invoiceItems tr').forEach(row => {
-        if (row.querySelector('.name').value==""||row.querySelector('.unit').value==""||row.querySelector('.qty-input').value==""||row.querySelector('.selling-price').value=="") {
-            // console.log(row.querySelector('.name').value)
+        if (row.querySelector('.name').value == "" || row.querySelector('.unit').value == "" || row.querySelector('.qty-input').value == "" || row.querySelector('.selling-price').value == "") {
             fail = true;
             return;
         }
         items.push({
-            product_id: row.querySelector('.id').value,
+            product_id: row.querySelector('.id').value || 1,
             name: row.querySelector('.name').value,
             unit: row.querySelector('.unit').value,
             quantity: row.querySelector('.qty-input').value,
@@ -404,7 +447,7 @@ async function submitInvoice() {
                 row.querySelectorAll('.selling-price')[0].value,
                 row.querySelectorAll('.selling-price')[1].value
             ],
-            choice: row.querySelector('.price-radio:checked')?.id.split('_').pop() || "",
+            choice: row.querySelector('.price-radio:checked')?.dataset.choice || "1",
         });
     });
 
@@ -413,36 +456,33 @@ async function submitInvoice() {
         return;
     }
     const order = {
-        // paid: document.getElementById("paidDisplay").querySelector(".paid-input").value,
         extra_label_1: document.getElementById("label_1").value,
-        extra_value_1: document.getElementById("amount_1").value,
+        extra_value_1: document.getElementById("amount_1").value || 0,
         extra_label_2: document.getElementById("label_2").value,
-        debt_amount: document.getElementById("amount_2").value,
+        debt_amount: document.getElementById("amount_2").value || 0,
         extra_label_3: document.getElementById("label_3").value,
-        paid_amount: document.getElementById("paid").value
-    }
-    const formData = new FormData;
-    formData.append("invoice_no",invoice_no)
-    formData.append("customer", JSON.stringify(customer))
-    formData.append("items",JSON.stringify(items))
-    formData.append("order", JSON.stringify(order))
+        paid_amount: document.getElementById("paid").value || 0
+    };
+    const formData = new FormData();
+    formData.append("invoice_no", invoice_no);
+    formData.append("customer", JSON.stringify(customer));
+    formData.append("items", JSON.stringify(items));
+    formData.append("order", JSON.stringify(order));
     try {
         const response = await fetch('actions/update_order.php', {
             method: 'POST',
             body: formData
         });
-    
+
         const result = await response.json();
         if (result.status === 'success') {
-            responseMessage.innerHTML = `<div class="alert alert-success">Tạo hóa đơn thành công!</div>`;
-            window.location.href = `print_invoice.php?invoice_no=${result.invoice_no}`;
-
+            responseMessage.innerHTML = `<div class="alert alert-success">Cập nhật hóa đơn thành công!</div>`;
+            window.location.href = `print_invoice.php?invoice_no=${encodeURIComponent(result.invoice_no)}`;
         } else {
-            responseMessage.innerHTML = `<div class="alert alert-danger">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(result.message)}</div>`;
         }
-        
     } catch (error) {
-        responseMessage.innerHTML = `<div class="alert alert-danger">${error}</div>`;
+        responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(error.message || error)}</div>`;
     }
 }
 

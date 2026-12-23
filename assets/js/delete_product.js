@@ -1,15 +1,15 @@
 const responseMessage = document.getElementById("response-message");
 
-const deleteProduct = async (sku,name,id) => {
-    const sure = confirm(`Xóa sản phẩm có sku và tên là :${sku},${name}`);
+const deleteProduct = async (sku, name, id) => {
+    const sure = confirm(`Xóa sản phẩm có SKU "${sku}" - "${name}"?`);
     if (!sure) {
         return;
     }
     try {
-        const formData = new FormData;
-        formData.append("sku",sku);
-        formData.append("name",name);
-        formData.append("id",id);
+        const formData = new FormData();
+        formData.append("sku", sku);
+        formData.append("name", name);
+        formData.append("id", id);
         const response = await fetch('actions/delete_product.php', {
             method: 'POST',
             body: formData
@@ -17,14 +17,13 @@ const deleteProduct = async (sku,name,id) => {
 
         const result = await response.json(); // Đợi phản hồi JSON từ PHP
         if (result.status === 'success') {
-            responseMessage.innerHTML = `<div class="alert alert-success">Xóa thành công</div>`;
+            showAlertMessage("success", result.message || "Xóa thành công");
         } else {
-            responseMessage.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+            showAlertMessage("danger", result.message || "Xóa không thành công!");
         }
-        getProducts("")
     } catch (error) {
-        console.log(error)
-        responseMessage.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+        console.log(error);
+        showAlertMessage("danger", "Lỗi kết nối hệ thống!");
     }
-    getProducts("")
-}
+    getProducts(searchValue, page);
+};

@@ -1,6 +1,7 @@
 <?php
 require_once '../config/db.php';
 require_once './libs/SimpleXLSX.php';
+header('Content-Type: application/json');
 
 use Shuchkin\SimpleXLSX;
 function parsePrice($value)
@@ -12,7 +13,7 @@ function parsePrice($value)
     $value = trim((string)$value);
 
     if ($value === '') {
-        return null;
+        return 0.0;
     }
 
     $lastComma = strrpos($value, ',');
@@ -42,9 +43,20 @@ function parsePrice($value)
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES['file'])) {
     try {
+        if (!isset($_FILES['file']['error']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+            throw new Exception('Tải file thất bại, vui lòng thử lại.');
+        }
 
         $xlsx = SimpleXLSX::parse($_FILES['file']['tmp_name']);
-                
+        if (!$xlsx) {
+            throw new Exception('Không đọc được file Excel (.xlsx): ' . SimpleXLSX::parseError());
+        }
+
+        $rows = $xlsx->rows();
+        if (count($rows) < 2) {
+            throw new Exception('File Excel không có dữ liệu sản phẩm.');
+        }
+
         $pdo->beginTransaction();
 
         // OPTIMIZATION: Use "ON DUPLICATE KEY UPDATE"
@@ -58,27 +70,30 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES['file'])) {
                         cost_price = VALUES(cost_price), 
                         selling_price_1 = VALUES(selling_price_1),
                         selling_price_2 = VALUES(selling_price_2)";
-                
+
         $stmt = $pdo->prepare($sql);
         $count = 0;
-        // Chuyển toàn bộ file excel thành mảng (Array)
-        $rows = $xlsx->rows();
 
         for ($i = 1; $i < count($rows); $i++) {
             $cells = $rows[$i];
-            if (empty($cells[0])) continue;
-            $cost_price = str_replace('.', '', $cells[4]);
-            $cost_price = str_replace(',','.', $cost_price);
-            $selling_price_1 = parsePrice($cells[5]);
-            $selling_price_2 = parsePrice($cells[6]);
+            $sku = trim((string)($cells[0] ?? ''));
+            if ($sku === '') continue;
+
+            $name = trim((string)($cells[1] ?? ''));
+            $qty = parsePrice($cells[2] ?? 0);
+            $unit = trim((string)($cells[3] ?? 'Cái')) ?: 'Cái';
+            $cost_price = parsePrice($cells[4] ?? 0);
+            $selling_price_1 = parsePrice($cells[5] ?? 0);
+            $selling_price_2 = parsePrice($cells[6] ?? 0);
+
             $stmt->execute([
-                ':sku'  => $cells[0],
-                ':name' => $cells[1],
-                ':qty'  => (float)$cells[2],
-                ':unit' => $cells[3],
-                ':cost' =>  $cost_price,
-                ':selling_1' =>  $selling_price_1,
-                ':selling_2' =>  $selling_price_2,
+                ':sku'       => $sku,
+                ':name'      => $name,
+                ':qty'       => $qty,
+                ':unit'      => $unit,
+                ':cost'      => $cost_price,
+                ':selling_1' => $selling_price_1,
+                ':selling_2' => $selling_price_2,
             ]);
             $count++;
         }

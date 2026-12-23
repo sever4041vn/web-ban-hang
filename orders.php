@@ -5,17 +5,18 @@
     <title>Đơn Hàng</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
+<body>
 <?php require("header.html"); ?>
 <div class="container mt-4">
     <div class="card shadow">
         <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
             <h5 class="mb-0"><i class="bi bi-receipt"></i> Lịch Sử Hóa Đơn</h5>
-            <button class="btn btn-sm btn-outline-light" onclick="loadOrders()">
+            <button class="btn btn-sm btn-outline-light" onclick="loadOrders(document.getElementById('search').value)">
                 <i class="bi bi-arrow-clockwise"></i> Làm mới
             </button>
         </div>
         <div>
-            <input id="search" oninput="searchOrder()" type="text" class="form-control mt-2 mb-2" placeholder="Nhập tên khách hàng">
+            <input id="search" oninput="searchOrder()" type="text" class="form-control mt-2 mb-2" placeholder="Nhập tên khách hàng hoặc mã hóa đơn">
         </div>
         <div class="card-body">
             <div class="table-responsive">
@@ -46,3 +47,5 @@
     </div>
 </div>
 <script src="/assets/js/get_order.js"></script>
+</body>
+</html>

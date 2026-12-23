@@ -1,11 +1,12 @@
 <?php
 require_once '../config/db.php';
+header('Content-Type: application/json');
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $customer = json_decode($_POST["customer"], true);
-    $items = json_decode($_POST["items"], true);
-    $order = json_decode($_POST["order"], true);
+    $customer = json_decode($_POST["customer"] ?? '{}', true);
+    $items = json_decode($_POST["items"] ?? '[]', true);
+    $order = json_decode($_POST["order"] ?? '{}', true);
 
     if (empty($items)) {
         echo json_encode(['status' => 'error', 'message' => "Vui lòng nhập đủ trường thông tin"]);
@@ -15,31 +16,46 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     try {
         $pdo->beginTransaction();
 
-        // Lấy id đơn hàng
-        $today = date('Y-m-d');
-        $tomorrow = date('Y-m-d', strtotime('+1 day'));
-        $sqlOrderCount = "SELECT COUNT(*) AS total FROM orders WHERE created_at >= ? AND created_at < ?";
-        $stmtOrderCount = $pdo->prepare($sqlOrderCount);
-        $stmtOrderCount->execute([$today, $tomorrow]);
-        $total = $stmtOrderCount->fetch(PDO::FETCH_ASSOC);
+        // Sinh mã hóa đơn dựa trên số thứ tự lớn nhất trong ngày để tránh trùng khi xóa đơn hoặc tạo đồng thời
+        $prefix = "HD-" . date("Ymd") . "-";
+        $sqlLastInvoice = "SELECT invoice_no FROM orders WHERE invoice_no LIKE ? ORDER BY invoice_no DESC LIMIT 1 FOR UPDATE";
+        $stmtLastInvoice = $pdo->prepare($sqlLastInvoice);
+        $stmtLastInvoice->execute([$prefix . '%']);
+        $lastInvoice = $stmtLastInvoice->fetchColumn();
 
-        $invoice_no = "HD-" . date("Ymd") . "-" . sprintf('%04d', $total["total"] + 1);
+        $nextSeq = 1;
+        if ($lastInvoice) {
+            $parts = explode('-', $lastInvoice);
+            $nextSeq = ((int)end($parts)) + 1;
+        }
+        $invoice_no = $prefix . sprintf('%04d', $nextSeq);
+
+        // Kiểm tra customer_id hợp lệ để tránh lỗi khóa ngoại nếu chưa có bản ghi mặc định
+        $customer_id = !empty($customer["customer_id"]) ? (int)$customer["customer_id"] : null;
+        if ($customer_id !== null) {
+            $chkCust = $pdo->prepare("SELECT id FROM customers WHERE id = ?");
+            $chkCust->execute([$customer_id]);
+            if (!$chkCust->fetchColumn()) {
+                $customer_id = null;
+            }
+        }
 
         $total_amount = 0;
         $cost_amount = 0;
         // Duyệt qua thông tin từng sản phẩm
         foreach ($items as $item) {
-            $total_amount += $item['quantity'] * $item['selling_prices'][$item["choice"]-1];
+            $choiceIndex = ((int)($item["choice"] ?? 1) === 2) ? 1 : 0;
+            $total_amount += $item['quantity'] * $item['selling_prices'][$choiceIndex];
             $cost_amount += $item['quantity'] * $item['cost_price'];
         }
         $final_amount = $total_amount - $order["paid_amount"];
         $profit_amount = $total_amount - $cost_amount;
-        //Lưu đơn hàng
-        $sqlOrder = "INSERT INTO orders (invoice_no, customer_id, customer_name, address, total_amount, final_amount, profit_amount, extra_label_1, extra_value_1, extra_label_2, debt_amount, extra_label_3, paid_amount) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        // Lưu đơn hàng (truyền date_custom = '' để tương thích MySQL Strict Mode)
+        $sqlOrder = "INSERT INTO orders (invoice_no, customer_id, customer_name, address, total_amount, final_amount, profit_amount, extra_label_1, extra_value_1, extra_label_2, debt_amount, extra_label_3, paid_amount, date_custom) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')";
         $stmtOrder = $pdo->prepare($sqlOrder);
         $stmtOrder->execute([
-            $invoice_no, $customer["customer_id"], $customer["customer_name"], 
+            $invoice_no, $customer_id, $customer["customer_name"], 
             $customer["address"], $total_amount, $final_amount, $profit_amount, 
             $order["extra_label_1"], $order["extra_value_1"], $order["extra_label_2"], $order["debt_amount"], $order["extra_label_3"], $order["paid_amount"]
         ]);
@@ -55,9 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $note = "Xuất kho: $invoice_no";
 
         foreach ($items as $item) {
-            $subtotal = $item['quantity'] * $item['selling_prices'][$item["choice"]-1];
+            $choice = ((int)($item["choice"] ?? 1) === 2) ? 2 : 1;
+            $subtotal = $item['quantity'] * $item['selling_prices'][$choice - 1];
             
-            $stmtItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $item['quantity'], $item['cost_price'], $item['selling_prices'][0], $item['selling_prices'][1], $item['choice'], $subtotal]);
+            $stmtItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $item['quantity'], $item['cost_price'], $item['selling_prices'][0], $item['selling_prices'][1], $choice, $subtotal]);
             $stmtStock->execute([$item['quantity'], $item['product_id']]);
             $stmtLog->execute([$item['product_id'], $item['quantity'], $order_id, $note]);
         }
@@ -65,7 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $pdo->commit();
         echo json_encode(['status' => 'success', 'message' => 'Thành công!', 'invoice_no' => $invoice_no]);
     } catch (Exception $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     }
 }

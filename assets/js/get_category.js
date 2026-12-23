@@ -2,24 +2,22 @@ const categorySelect = document.getElementById("category");
 
 const getCategories = async () => {
     try {
-
-        response = await fetch(`actions/get_category.php`);
+        const response = await fetch(`actions/get_category.php`);
 
         const result = await response.json(); // Đợi phản hồi JSON từ PHP
         if (result.status === 'success') {
-            categorySelect.innerHTML = `<div class="alert alert-success">Lấy thành công</div>`;
-            let units = ""
+            let units = "";
             JSON.parse(result.message).forEach(unit => {
-                units = units + `<option value="${unit["id"]}">${unit["name"]}</option>`;
+                units = units + `<option value="${escapeHtml(unit["id"])}">${escapeHtml(unit["name"])}</option>`;
             });
-            categorySelect.innerHTML=units;
+            categorySelect.innerHTML = units;
         } else {
-            categorySelect.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+            categorySelect.innerHTML = `<option value="">Lỗi tải danh mục</option>`;
         }
     } catch (error) {
-        console.log(error)
-        categorySelect.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+        console.log(error);
+        categorySelect.innerHTML = `<option value="">Lỗi kết nối hệ thống!</option>`;
     }
-}
+};
 
-getCategories("")
+getCategories();

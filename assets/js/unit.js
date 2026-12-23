@@ -15,9 +15,9 @@ addUnit.addEventListener("submit", async (e)=>{
         const result = await response.json(); // Đợi phản hồi JSON từ PHP
 
         if (result.status === 'success') {
-            responseMessage.innerHTML = `<div class="alert alert-success">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-success">${escapeHtml(result.message)}</div>`;
         } else {
-            responseMessage.innerHTML = `<div class="alert alert-danger">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(result.message)}</div>`;
         }
         getUnit()
     } catch (error) {
@@ -35,25 +35,25 @@ const getUnit = async () => {
         const result = await response.json(); // Đợi phản hồi JSON từ PHP
 
         if (result.status === 'success') {
-            unitsDiv.innerHTML = `<div class="alert alert-success">Lấy thành công</div>`;
             let units = ""
             const unitsJson= JSON.parse(result.message);
             if (unitsJson.length==0) {
-                unitsDiv.innerHTML = `Không tìm thấy đơn vị tính`;
+                unitsDiv.innerHTML = `<tr><td colspan="3" class="text-center text-muted">Không tìm thấy đơn vị tính</td></tr>`;
             }else{
 
             unitsJson.map(unit=>{
-                units = units + `<tr id=${unit["id"]} data-id=${unit["id"]}>
-                <td>${unit["id"]}</td>
-                <td>${unit["name"]}</td>
-                <td>${unit["description"]}</td>
+                const safeId = escapeHtml(unit["id"]);
+                units = units + `<tr id="${safeId}" data-id="${safeId}">
+                <td>${safeId}</td>
+                <td>${escapeHtml(unit["name"])}</td>
+                <td>${escapeHtml(unit["description"] || "")}</td>
                 </tr>`;
             })
             unitsDiv.innerHTML = units;
 
             }
         } else {
-            unitsDiv.innerHTML = `<div class="alert alert-danger">Lỗi kết nối hệ thống!</div>`;
+            unitsDiv.innerHTML = `<tr><td colspan="3"><div class="alert alert-danger mb-0">Lỗi kết nối hệ thống!</div></td></tr>`;
         }
     } catch (error) {
         console.log(error)

@@ -39,16 +39,27 @@ try {
     } else {
         // Lưu ý: PDO không cho phép trộn placeholder có tên (:limit) với placeholder
         // dấu chấm hỏi (?) trong cùng 1 câu lệnh, nên dùng toàn bộ placeholder có tên.
-        $sql = "SELECT o.*, c.name as customer_name_real 
-                FROM orders o 
-                LEFT JOIN customers c ON o.customer_id = c.id 
-                WHERE o.customer_name LIKE :cn1 OR c.id LIKE :cn2
-                ORDER BY o.created_at DESC
-                LIMIT :limit OFFSET :offset";
+        if ($customer_name !== '') {
+            $sql = "SELECT o.*, c.name as customer_name_real 
+                    FROM orders o 
+                    LEFT JOIN customers c ON o.customer_id = c.id 
+                    WHERE o.customer_name LIKE :cn1 OR c.id LIKE :cn2 OR o.invoice_no LIKE :cn3
+                    ORDER BY o.created_at DESC
+                    LIMIT :limit OFFSET :offset";
 
-        $stmt = $pdo->prepare($sql);
-        $stmt->bindValue(':cn1', "%$customer_name%");
-        $stmt->bindValue(':cn2', "%$customer_name%");
+            $stmt = $pdo->prepare($sql);
+            $stmt->bindValue(':cn1', "%$customer_name%");
+            $stmt->bindValue(':cn2', "%$customer_name%");
+            $stmt->bindValue(':cn3', "%$customer_name%");
+        } else {
+            $sql = "SELECT o.*, c.name as customer_name_real 
+                    FROM orders o 
+                    LEFT JOIN customers c ON o.customer_id = c.id 
+                    ORDER BY o.created_at DESC
+                    LIMIT :limit OFFSET :offset";
+
+            $stmt = $pdo->prepare($sql);
+        }
         $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();

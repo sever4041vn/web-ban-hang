@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Thêm Sản Phẩm</title>
+    <title>Đơn Vị Tính</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
+<body>
 <?php require("header.html"); ?>
 <div class="container mt-4">
     <div class="card shadow">
@@ -13,7 +14,7 @@
             <h5 class="mb-0">📦 Thêm Đơn vị tính</h5>
         </div>
         <div class="card-body">
-            <form id="add-product" action="actions/add_product.php" method="POST">
+            <form id="add-product" action="actions/add_unit.php" method="POST">
                 <div class="row">
                     <div class="col-md-8 mb-3">
                         <label class="form-label fw-bold">Tên đơn vị tính</label>
@@ -32,7 +33,7 @@
         <table class="table table-hover bg-white shadow-sm">
             <thead class="table-dark">
                 <tr>
-                    <th>SKU</th>
+                    <th>ID</th>
                     <th>Tên Đơn vị tính</th>
                     <th>Nội dung</th>
                 </tr>
@@ -44,4 +45,6 @@
     </div>
 </div>
 <script src="./assets/js/unit.js"></script>
+</body>
+</html>
 

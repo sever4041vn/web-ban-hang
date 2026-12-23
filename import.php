@@ -1,14 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trang chủ</title>
+    <title>Nhập Kho</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 </head>
+<body>
 <?php require("header.html"); ?>
 <div class="container mt-4">
     <div class="row">
@@ -20,14 +21,14 @@
                         <div class="mb-3">
                             <label class="form-label">Chọn sản phẩm</label>
                             <div class="mb-3 position-relative">
-                                <input oninput="searchProducts(event)" class="name form-control" type="text">
-                                <input style="display: none;" name="product_id" oninput="searchProducts(event)" class="id form-control" type="text">
-                                <div style="display: none;" class="z-3 l-0 w-100 search-box bg-white position-absolute row"></div>
+                                <input oninput="searchProducts(event)" class="name form-control" type="text" placeholder="Nhập tên (có/không dấu) hoặc mã SKU..." autocomplete="off">
+                                <input style="display: none;" name="product_id" class="id form-control" type="text">
+                                <div class="search-box product-dropdown position-absolute"></div>
                             </div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Số lượng nhập</label>
-                            <input name="quantity" class="form-control" min="1" required>
+                            <input name="quantity" type="number" step="any" class="form-control" min="0.01" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Ghi chú</label>
@@ -65,3 +66,5 @@
     </div>
 </div>
 <script src="assets/js/import_stock.js"></script>
+</body>
+</html>

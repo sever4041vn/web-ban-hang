@@ -1,11 +1,12 @@
 <?php
 require_once '../config/db.php';
+header('Content-Type: application/json');
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $name = $_POST['name'];
-    $phone = $_POST['phone'];
-    $address = $_POST['address'];
+    $name = trim($_POST['name'] ?? '');
+    $phone = trim($_POST['phone'] ?? '');
+    $address = trim($_POST['address'] ?? '');
 
     if ($name=="") {
         echo json_encode(['status' => 'error', 'message' => "Vui lòng nhập đầy đủ trường thông tin"]);

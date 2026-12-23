@@ -21,7 +21,7 @@ addProductFile.addEventListener("submit", async (e)=>{
         if (result.status === 'success') {
             const div = document.createElement("div")
             div.className = "alert alert-success";
-            div.innerHTML = result.message;
+            div.textContent = result.message;
             responseMessageFile.appendChild(div);
             setTimeout(() => {
                 div.remove();
@@ -29,7 +29,7 @@ addProductFile.addEventListener("submit", async (e)=>{
         } else {
             const div = document.createElement("div")
             div.className = "alert alert-danger";
-            div.innerHTML = result.message;
+            div.textContent = result.message;
             responseMessageFile.appendChild(div);
             setTimeout(() => {
                 div.remove();

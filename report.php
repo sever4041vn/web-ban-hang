@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Khách Hàng</title>
+    <title>Báo Cáo Doanh Thu</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
@@ -72,3 +72,5 @@
     </div>
 </div>
 <script src="assets/js/report.js"></script>
+</body>
+</html>

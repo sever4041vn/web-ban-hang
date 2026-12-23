@@ -110,7 +110,7 @@ ALTER TABLE `orders` ADD `extra_label_3` VARCHAR(255) NULL DEFAULT NULL AFTER `d
 ALTER TABLE `orders` CHANGE `paid_amount` `paid_amount` DECIMAL(15,2) NULL DEFAULT '0.00' AFTER `extra_label_3`;
 
 -- 7/8/2026
-ALTER TABLE `orders` ADD `date_custom` VARCHAR(255) NOT NULL AFTER `paid_amount`;
+ALTER TABLE `orders` ADD `date_custom` VARCHAR(255) NOT NULL DEFAULT '' AFTER `paid_amount`;
 -- ================================================
 -- TỐI ƯU HÓA HIỆU NĂNG (chạy đoạn này trong phpMyAdmin -> SQL để áp dụng)
 -- Thêm index cho các cột thường xuyên WHERE / ORDER BY / LIKE

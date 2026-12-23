@@ -20,9 +20,9 @@ addProduct.addEventListener("submit", async (e)=>{
         const result = await response.json(); // Đợi phản hồi JSON từ PHP
 
         if (result.status === 'success') {
-            responseMessage.innerHTML = `<div class="alert alert-success">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-success">${escapeHtml(result.message)}</div>`;
         } else {
-            responseMessage.innerHTML = `<div class="alert alert-danger">${result.message}</div>`;
+            responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(result.message)}</div>`;
         }
     } catch (error) {
         console.log(error)
