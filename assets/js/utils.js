@@ -196,10 +196,9 @@ function renderProductDropdown(searchBox, products, query, onSelect, options = {
         const price2 = Number(product.selling_price_2) || 0;
         let priceHtml = '';
         if (showPrices) {
-            priceHtml = `<span class="product-option-price">Giá 1: ${price1.toLocaleString('vi-VN')} ₫</span>`;
-            if (price2 > 0) {
-                priceHtml += `<span class="product-option-price2">Giá 2: ${price2.toLocaleString('vi-VN')} ₫</span>`;
-            }
+            const p1Text = `${price1.toLocaleString('vi-VN')} ₫`;
+            const p2Text = (price2 > 0 && price2 !== price1) ? ` / ${price2.toLocaleString('vi-VN')} ₫` : '';
+            priceHtml = `<span class="product-option-sep">|</span><span class="product-option-price">${p1Text}${p2Text}</span>`;
         }
 
         btn.innerHTML = `

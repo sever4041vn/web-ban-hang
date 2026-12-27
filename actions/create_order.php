@@ -40,15 +40,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
         }
 
-        $total_amount = 0;
-        $cost_amount = 0;
+        $total_amount = 0.0;
+        $cost_amount = 0.0;
         // Duyệt qua thông tin từng sản phẩm
         foreach ($items as $item) {
             $choiceIndex = ((int)($item["choice"] ?? 1) === 2) ? 1 : 0;
-            $total_amount += $item['quantity'] * $item['selling_prices'][$choiceIndex];
-            $cost_amount += $item['quantity'] * $item['cost_price'];
+            $qty = (float)($item['quantity'] ?? 0);
+            $price = (float)($item['selling_prices'][$choiceIndex] ?? 0);
+            $cost = (float)($item['cost_price'] ?? 0);
+            $total_amount += $qty * $price;
+            $cost_amount += $qty * $cost;
         }
-        $final_amount = $total_amount - $order["paid_amount"];
+        $paid_amount = (float)($order["paid_amount"] ?? 0);
+        $extra_value_1 = (float)($order["extra_value_1"] ?? 0);
+        $debt_amount = (float)($order["debt_amount"] ?? 0);
+        $final_amount = $total_amount - $paid_amount;
         $profit_amount = $total_amount - $cost_amount;
         // Lưu đơn hàng (truyền date_custom = '' để tương thích MySQL Strict Mode)
         $sqlOrder = "INSERT INTO orders (invoice_no, customer_id, customer_name, address, total_amount, final_amount, profit_amount, extra_label_1, extra_value_1, extra_label_2, debt_amount, extra_label_3, paid_amount, date_custom) 
@@ -57,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $stmtOrder->execute([
             $invoice_no, $customer_id, $customer["customer_name"], 
             $customer["address"], $total_amount, $final_amount, $profit_amount, 
-            $order["extra_label_1"], $order["extra_value_1"], $order["extra_label_2"], $order["debt_amount"], $order["extra_label_3"], $order["paid_amount"]
+            $order["extra_label_1"], $extra_value_1, $order["extra_label_2"], $debt_amount, $order["extra_label_3"], $paid_amount
         ]);
         $order_id = $pdo->lastInsertId();
 
@@ -72,11 +78,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         foreach ($items as $item) {
             $choice = ((int)($item["choice"] ?? 1) === 2) ? 2 : 1;
-            $subtotal = $item['quantity'] * $item['selling_prices'][$choice - 1];
+            $qty = (float)($item['quantity'] ?? 0);
+            $cost = (float)($item['cost_price'] ?? 0);
+            $p1 = (float)($item['selling_prices'][0] ?? 0);
+            $p2 = (float)($item['selling_prices'][1] ?? 0);
+            $subtotal = $qty * ($choice === 2 ? $p2 : $p1);
             
-            $stmtItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $item['quantity'], $item['cost_price'], $item['selling_prices'][0], $item['selling_prices'][1], $choice, $subtotal]);
-            $stmtStock->execute([$item['quantity'], $item['product_id']]);
-            $stmtLog->execute([$item['product_id'], $item['quantity'], $order_id, $note]);
+            $stmtItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $qty, $cost, $p1, $p2, $choice, $subtotal]);
+            $stmtStock->execute([$qty, $item['product_id']]);
+            $stmtLog->execute([$item['product_id'], $qty, $order_id, $note]);
         }
 
         $pdo->commit();

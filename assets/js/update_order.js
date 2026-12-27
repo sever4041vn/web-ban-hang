@@ -3,6 +3,7 @@ const parsedUrl = new URL(window.location.href);
 const params = new URLSearchParams(parsedUrl.search);
 const invoice_no = params.get("invoice_no");
 let rowCounter = 0;
+let isSubmittingInvoice = false;
 
 // Khi nhấn Enter bên trong bảng sản phẩm: nếu dòng cuối đang trống thì chuyển nhanh sang dòng trống đó, ngược lại thêm dòng mới
 document.addEventListener("keydown", (e) => {
@@ -421,6 +422,7 @@ const updateTable = async () => {
 };
 
 async function submitInvoice() {
+    if (isSubmittingInvoice) return;
     if (document.getElementById("customer_name").value.trim() == "" && document.getElementById("id").value == "") {
         responseMessage.innerHTML = `<div class="alert alert-danger">Vui lòng nhập tên khách hàng</div>`;
         return;
@@ -468,6 +470,15 @@ async function submitInvoice() {
     formData.append("customer", JSON.stringify(customer));
     formData.append("items", JSON.stringify(items));
     formData.append("order", JSON.stringify(order));
+
+    const submitBtn = document.getElementById("submitInvoiceBtn");
+    isSubmittingInvoice = true;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.originalHtml = submitBtn.innerHTML;
+        submitBtn.textContent = "Đang cập nhật...";
+    }
+
     try {
         const response = await fetch('actions/update_order.php', {
             method: 'POST',
@@ -477,11 +488,21 @@ async function submitInvoice() {
         const result = await response.json();
         if (result.status === 'success') {
             responseMessage.innerHTML = `<div class="alert alert-success">Cập nhật hóa đơn thành công!</div>`;
-            window.location.href = `print_invoice.php?invoice_no=${encodeURIComponent(result.invoice_no)}`;
+            window.location.replace(`print_invoice.php?invoice_no=${encodeURIComponent(result.invoice_no)}`);
         } else {
+            isSubmittingInvoice = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                if (submitBtn.dataset.originalHtml) submitBtn.innerHTML = submitBtn.dataset.originalHtml;
+            }
             responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(result.message)}</div>`;
         }
     } catch (error) {
+        isSubmittingInvoice = false;
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            if (submitBtn.dataset.originalHtml) submitBtn.innerHTML = submitBtn.dataset.originalHtml;
+        }
         responseMessage.innerHTML = `<div class="alert alert-danger">${escapeHtml(error.message || error)}</div>`;
     }
 }

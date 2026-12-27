@@ -1,5 +1,6 @@
 let currentOrderPage = 1;
 let currentOrderSearch = "";
+const renderedOrderIds = new Set();
 
 async function loadOrders(customer_name = "", page = 1, append = false) {
     try {
@@ -13,9 +14,12 @@ async function loadOrders(customer_name = "", page = 1, append = false) {
         const tbody = document.getElementById('orderTableBody');
         if (!append) {
             tbody.innerHTML = '';
+            renderedOrderIds.clear();
         }
         const list = JSON.parse(orders.message);
         list.forEach(o => {
+            if (renderedOrderIds.has(o.id)) return;
+            renderedOrderIds.add(o.id);
             const invoiceNo = escapeHtml(o.invoice_no);
             const invoiceParam = encodeURIComponent(o.invoice_no);
             const custName = escapeHtml(o.customer_name != "" ? o.customer_name : (o.customer_name_real || ""));

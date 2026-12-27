@@ -88,7 +88,7 @@
                         
                         <div class="text-end mt-3">
                             <div id="response-message"></div>
-                            <button onclick="submitInvoice()" class="btn btn-success btn-lg px-5">
+                            <button id="submitInvoiceBtn" type="button" onclick="submitInvoice()" class="btn btn-success btn-lg px-5">
                                 <i class="bi bi-printer"></i> Lưu & In hóa đơn
                             </button>
                         </div>

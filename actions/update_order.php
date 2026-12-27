@@ -17,8 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     try {
         $pdo->beginTransaction();
 
-        // 1. Lấy ID
-        $stmtOrder = $pdo->prepare("SELECT id FROM orders WHERE invoice_no = ?");
+        // 1. Lấy ID và khóa dòng đơn hàng (FOR UPDATE) tránh 2 request sửa chạy chồng nhau
+        $stmtOrder = $pdo->prepare("SELECT id FROM orders WHERE invoice_no = ? FOR UPDATE");
         $stmtOrder->execute([$invoice_no]);
         $orderRow = $stmtOrder->fetch(PDO::FETCH_ASSOC);
         
@@ -57,40 +57,50 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         // 4. Bỏ các sản phẩm cũ
         $pdo->prepare("DELETE FROM order_items WHERE order_id = ?")->execute([$order_id]);
 
-        // 5. Tính tiền hóa đơn (giữ nguyên logic final_amount như hiện tại)
-        $total_amount = 0;
-        $cost_amount = 0;
+        // 5. Tính tiền hóa đơn (giữ nguyên logic final_amount như hiện tại, ép kiểu float tránh lỗi PHP 8.2 khi ô trống)
+        $total_amount = 0.0;
+        $cost_amount = 0.0;
         foreach ($items as $item) {
             $choiceIndex = ((int)($item["choice"] ?? 1) === 2) ? 1 : 0;
-            $total_amount += $item['quantity'] * $item['selling_prices'][$choiceIndex];
-            $cost_amount += $item['quantity'] * $item['cost_price'];
+            $qty = (float)($item['quantity'] ?? 0);
+            $price = (float)($item['selling_prices'][$choiceIndex] ?? 0);
+            $cost = (float)($item['cost_price'] ?? 0);
+            $total_amount += $qty * $price;
+            $cost_amount += $qty * $cost;
         }
-        $final_amount = $total_amount - $order["paid_amount"];
+        $paid_amount = (float)($order["paid_amount"] ?? 0);
+        $extra_value_1 = (float)($order["extra_value_1"] ?? 0);
+        $debt_amount = (float)($order["debt_amount"] ?? 0);
+        $final_amount = $total_amount - $paid_amount;
         $profit_amount = $total_amount - $cost_amount;
 
         $sqlUpdateOrder = "UPDATE orders SET customer_id = ?, customer_name = ?, address = ?, total_amount = ?, final_amount = ?, profit_amount = ?, extra_label_1 = ?, extra_value_1 = ?, extra_label_2 = ?, debt_amount = ?, extra_label_3 = ?, paid_amount = ? WHERE id = ?";
         $pdo->prepare($sqlUpdateOrder)->execute([
             $customer_id, $customer["customer_name"], $customer["address"], 
             $total_amount, $total_amount, $profit_amount, 
-            $order["extra_label_1"], $order["extra_value_1"], $order["extra_label_2"], 
-            $order["debt_amount"], 
-            $order["extra_label_3"], $order["paid_amount"], $order_id
+            $order["extra_label_1"], $extra_value_1, $order["extra_label_2"], 
+            $debt_amount, 
+            $order["extra_label_3"], $paid_amount, $order_id
         ]);
 
         // 6. Thêm sản phẩm vào đơn hàng
         $note = "Cập nhật hóa đơn: $invoice_no";
         foreach ($items as $item) {
             $choice = ((int)($item["choice"] ?? 1) === 2) ? 2 : 1;
-            $subtotal = $item['quantity'] * $item['selling_prices'][$choice - 1];
+            $qty = (float)($item['quantity'] ?? 0);
+            $cost = (float)($item['cost_price'] ?? 0);
+            $p1 = (float)($item['selling_prices'][0] ?? 0);
+            $p2 = (float)($item['selling_prices'][1] ?? 0);
+            $subtotal = $qty * ($choice === 2 ? $p2 : $p1);
 
             // Insert Item
-            $stmtInsertItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $item['quantity'], $item['cost_price'], $item['selling_prices'][0], $item['selling_prices'][1], $choice, $subtotal]);
+            $stmtInsertItem->execute([$order_id, $item['product_id'], $item['name'], $item['unit'], $qty, $cost, $p1, $p2, $choice, $subtotal]);
 
             // Reduce Stock
-            $stmtReduceStock->execute([$item['quantity'], $item['product_id']]);
+            $stmtReduceStock->execute([$qty, $item['product_id']]);
 
             // Log change
-            $stmtLog->execute([$item['product_id'], $item['quantity'], $order_id, $note]);
+            $stmtLog->execute([$item['product_id'], $qty, $order_id, $note]);
         }
 
         $pdo->commit();
