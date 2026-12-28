@@ -138,3 +138,18 @@ mark.search-hl {
 .search-clear-btn {
     border-color: #ced4da;
 }
+
+/* === Modal xem chi tiết hóa đơn (native <dialog>) === */
+dialog.order-detail-dialog {
+    width: min(920px, 94vw);
+    max-height: 88vh;
+    border: 1px solid #dee2e6;
+    border-radius: 0.65rem;
+    padding: 1.25rem;
+    box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.25);
+    overflow-y: auto;
+}
+
+dialog.order-detail-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}

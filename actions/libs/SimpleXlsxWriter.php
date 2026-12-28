@@ -1,7 +1,7 @@
 <?php
 /**
  * SimpleXlsxWriter - Bộ tạo file Excel (.xlsx) thuần PHP (chỉ dùng zlib chuẩn, không cần php_zip hay Composer).
- * Hỗ trợ UTF-8 tiếng Việt, gộp ô (mergeCells), định dạng số tiền (#,##0), viền bảng, canh lề và căn trang in A4.
+ * Hỗ trợ UTF-8 tiếng Việt, nhiều sheet, gộp ô (mergeCells), định dạng số tiền (#,##0), viền bảng, canh lề và căn trang in A4.
  */
 class SimpleXlsxWriter
 {
@@ -24,44 +24,78 @@ class SimpleXlsxWriter
     public const STYLE_SIGN_CENTER   = 16;
     public const STYLE_CELL_QTY_DEC  = 17;
 
-    private string $sheetName;
-    /** @var array<int, float> */
-    private array $colWidths = [];
-    /** @var array<int, array{height: ?float, cells: array<int, array{type: string, value: mixed, style: int}>}> */
-    private array $rows = [];
-    /** @var array<int, string> */
-    private array $merges = [];
+    /**
+     * @var array<int, array{
+     *   name: string,
+     *   orientation: string,
+     *   colWidths: array<int, float>,
+     *   rows: array<int, array{height: ?float, cells: array<int, array{type: string, value: mixed, style: int}>}>,
+     *   merges: array<int, string>
+     * }>
+     */
+    private array $sheets = [];
+    private int $activeSheet = 0;
+
     /** @var array<string, int> */
     private array $sharedStrings = [];
     /** @var array<int, string> */
     private array $sharedStringList = [];
 
-    public function __construct(string $sheetName = 'PhieuBanHang')
+    public function __construct(string $sheetName = 'PhieuBanHang', string $orientation = 'portrait')
     {
-        $clean = preg_replace('/[\\\\\/?\*\[\]:]/', '', $sheetName);
-        $clean = mb_substr(trim($clean ?: 'Sheet1'), 0, 31, 'UTF-8');
-        $this->sheetName = $clean !== '' ? $clean : 'Sheet1';
+        $this->addSheet($sheetName, $orientation);
     }
 
     /**
-     * Đặt độ rộng các cột theo chỉ số 1-based (1 = A, 2 = B, ...)
+     * Thêm một sheet mới và chuyển sang ghi trên sheet đó.
+     */
+    public function addSheet(string $sheetName, string $orientation = 'portrait'): int
+    {
+        $clean = preg_replace('/[\\\\\/?\*\[\]:]/', '', $sheetName);
+        $clean = mb_substr(trim($clean ?: 'Sheet' . (count($this->sheets) + 1)), 0, 31, 'UTF-8');
+        if ($clean === '') {
+            $clean = 'Sheet' . (count($this->sheets) + 1);
+        }
+
+        // Tránh trùng tên sheet trong cùng workbook
+        $base = $clean;
+        $suffix = 2;
+        $existingNames = array_map(static fn($s) => mb_strtolower($s['name'], 'UTF-8'), $this->sheets);
+        while (in_array(mb_strtolower($clean, 'UTF-8'), $existingNames, true)) {
+            $clean = mb_substr($base, 0, 28, 'UTF-8') . '_' . $suffix++;
+        }
+
+        $this->sheets[] = [
+            'name'        => $clean,
+            'orientation' => $orientation === 'landscape' ? 'landscape' : 'portrait',
+            'colWidths'   => [],
+            'rows'        => [],
+            'merges'      => [],
+        ];
+        $this->activeSheet = count($this->sheets) - 1;
+        return $this->activeSheet;
+    }
+
+    /**
+     * Đặt độ rộng các cột cho sheet hiện tại (1 = A, 2 = B, ...)
      * @param array<int, float> $widths
      */
     public function setColumnWidths(array $widths): void
     {
-        $this->colWidths = $widths;
+        $this->sheets[$this->activeSheet]['colWidths'] = $widths;
     }
 
     /**
-     * Gán giá trị cho một ô (row và col đều 1-based).
+     * Gán giá trị cho một ô trên sheet hiện tại (row và col đều 1-based).
      * $type: 's' (chuỗi), 'n' (số), 'empty' (ô rỗng chỉ lấy style/viền)
      */
     public function setCell(int $row, int $col, $value, int $style = self::STYLE_DEFAULT, string $type = 's'): void
     {
-        if (!isset($this->rows[$row])) {
-            $this->rows[$row] = ['height' => null, 'cells' => []];
+        $sheet = &$this->sheets[$this->activeSheet];
+        if (!isset($sheet['rows'][$row])) {
+            $sheet['rows'][$row] = ['height' => null, 'cells' => []];
         }
-        $this->rows[$row]['cells'][$col] = [
+        $sheet['rows'][$row]['cells'][$col] = [
             'type'  => $type,
             'value' => $value,
             'style' => $style,
@@ -70,20 +104,22 @@ class SimpleXlsxWriter
 
     public function setRowHeight(int $row, float $height): void
     {
-        if (!isset($this->rows[$row])) {
-            $this->rows[$row] = ['height' => $height, 'cells' => []];
+        $sheet = &$this->sheets[$this->activeSheet];
+        if (!isset($sheet['rows'][$row])) {
+            $sheet['rows'][$row] = ['height' => $height, 'cells' => []];
         } else {
-            $this->rows[$row]['height'] = $height;
+            $sheet['rows'][$row]['height'] = $height;
         }
     }
 
     /**
-     * Gộp vùng ô và tùy chọn gán style (ví dụ viền) cho toàn bộ các ô trong vùng gộp
+     * Gộp vùng ô trên sheet hiện tại và tùy chọn gán style (ví dụ viền) cho toàn bộ các ô trong vùng gộp
      */
     public function mergeCells(int $startRow, int $startCol, int $endRow, int $endCol, ?int $fillStyle = null): void
     {
+        $sheet = &$this->sheets[$this->activeSheet];
         $ref = self::colName($startCol) . $startRow . ':' . self::colName($endCol) . $endRow;
-        $this->merges[] = $ref;
+        $sheet['merges'][] = $ref;
 
         if ($fillStyle !== null) {
             for ($r = $startRow; $r <= $endRow; $r++) {
@@ -91,7 +127,7 @@ class SimpleXlsxWriter
                     if ($r === $startRow && $c === $startCol) {
                         continue;
                     }
-                    if (!isset($this->rows[$r]['cells'][$c])) {
+                    if (!isset($sheet['rows'][$r]['cells'][$c])) {
                         $this->setCell($r, $c, '', $fillStyle, 'empty');
                     }
                 }
@@ -104,8 +140,14 @@ class SimpleXlsxWriter
      */
     public function toBinary(): string
     {
-        $sheetXml = $this->buildSheetXml();
-        $sharedStringsXml = $this->buildSharedStringsXml();
+        $this->sharedStrings = [];
+        $this->sharedStringList = [];
+
+        $sheetXmlMap = [];
+        foreach ($this->sheets as $idx => $sheet) {
+            $sheetNum = $idx + 1;
+            $sheetXmlMap["xl/worksheets/sheet{$sheetNum}.xml"] = $this->buildSheetXml($sheet);
+        }
 
         $entries = [
             '[Content_Types].xml'        => $this->buildContentTypesXml(),
@@ -113,9 +155,12 @@ class SimpleXlsxWriter
             'xl/workbook.xml'            => $this->buildWorkbookXml(),
             'xl/_rels/workbook.xml.rels' => $this->buildWorkbookRelsXml(),
             'xl/styles.xml'              => $this->buildStylesXml(),
-            'xl/sharedStrings.xml'       => $sharedStringsXml,
-            'xl/worksheets/sheet1.xml'   => $sheetXml,
+            'xl/sharedStrings.xml'       => $this->buildSharedStringsXml(),
         ];
+
+        foreach ($sheetXmlMap as $path => $xml) {
+            $entries[$path] = $xml;
+        }
 
         return $this->buildZip($entries);
     }
@@ -152,15 +197,20 @@ class SimpleXlsxWriter
         return htmlspecialchars($str, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
 
-    private function buildSheetXml(): string
+    /**
+     * @param array<string, mixed> $sheet
+     */
+    private function buildSheetXml(array $sheet): string
     {
-        ksort($this->rows);
+        $rows = $sheet['rows'];
+        ksort($rows);
 
         $colsXml = '';
-        if (!empty($this->colWidths)) {
-            ksort($this->colWidths);
+        if (!empty($sheet['colWidths'])) {
+            $colWidths = $sheet['colWidths'];
+            ksort($colWidths);
             $colsXml .= '<cols>';
-            foreach ($this->colWidths as $colIdx => $width) {
+            foreach ($colWidths as $colIdx => $width) {
                 $colsXml .= sprintf(
                     '<col min="%d" max="%d" width="%.2f" customWidth="1"/>',
                     $colIdx,
@@ -172,14 +222,15 @@ class SimpleXlsxWriter
         }
 
         $sheetDataXml = '<sheetData>';
-        foreach ($this->rows as $rowNum => $rowData) {
+        foreach ($rows as $rowNum => $rowData) {
             $htAttr = $rowData['height'] !== null
                 ? sprintf(' ht="%.2f" customHeight="1"', $rowData['height'])
                 : '';
             $sheetDataXml .= '<row r="' . $rowNum . '"' . $htAttr . '>';
 
-            ksort($rowData['cells']);
-            foreach ($rowData['cells'] as $colNum => $cell) {
+            $cells = $rowData['cells'];
+            ksort($cells);
+            foreach ($cells as $colNum => $cell) {
                 $cellRef = self::colName($colNum) . $rowNum;
                 $styleId = (int)$cell['style'];
                 if ($cell['type'] === 'empty') {
@@ -197,13 +248,15 @@ class SimpleXlsxWriter
         $sheetDataXml .= '</sheetData>';
 
         $mergeXml = '';
-        if (!empty($this->merges)) {
-            $mergeXml = '<mergeCells count="' . count($this->merges) . '">';
-            foreach ($this->merges as $ref) {
+        if (!empty($sheet['merges'])) {
+            $mergeXml = '<mergeCells count="' . count($sheet['merges']) . '">';
+            foreach ($sheet['merges'] as $ref) {
                 $mergeXml .= '<mergeCell ref="' . $ref . '"/>';
             }
             $mergeXml .= '</mergeCells>';
         }
+
+        $orientation = $sheet['orientation'] === 'landscape' ? 'landscape' : 'portrait';
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -215,7 +268,7 @@ class SimpleXlsxWriter
             . $sheetDataXml
             . $mergeXml
             . '<pageMargins left="0.35" right="0.35" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
-            . '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>'
+            . '<pageSetup paperSize="9" orientation="' . $orientation . '" fitToWidth="1" fitToHeight="0"/>'
             . '</worksheet>';
     }
 
@@ -240,24 +293,16 @@ class SimpleXlsxWriter
             .   '<numFmt numFmtId="165" formatCode="#,##0.##"/>'
             . '</numFmts>'
             . '<fonts count="6">'
-            // 0: Regular 11pt
             .   '<font><sz val="11"/><name val="Times New Roman"/></font>'
-            // 1: Bold 14pt (Company & Doc title)
             .   '<font><b/><sz val="14"/><name val="Times New Roman"/></font>'
-            // 2: Bold Italic 11pt (Subtitle & Date)
             .   '<font><b/><i/><sz val="11"/><name val="Times New Roman"/></font>'
-            // 3: Bold 10pt (Header info)
             .   '<font><b/><sz val="10"/><name val="Times New Roman"/></font>'
-            // 4: Italic 10pt (Invoice meta)
             .   '<font><i/><sz val="10"/><name val="Times New Roman"/></font>'
-            // 5: Bold 11pt (Table header, summary, customer, signature)
             .   '<font><b/><sz val="11"/><name val="Times New Roman"/></font>'
             . '</fonts>'
             . '<fills count="3">'
-            // 0 & 1 bắt buộc theo chuẩn OOXML của Excel
             .   '<fill><patternFill patternType="none"/></fill>'
             .   '<fill><patternFill patternType="gray125"/></fill>'
-            // 2: Màu nền tiêu đề bảng (#EAEAEA)
             .   '<fill><patternFill patternType="solid"><fgColor rgb="FFEAEAEA"/><bgColor indexed="64"/></patternFill></fill>'
             . '</fills>'
             . '<borders count="2">'
@@ -315,14 +360,19 @@ class SimpleXlsxWriter
 
     private function buildContentTypesXml(): string
     {
+        $overrides = '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>';
+        foreach ($this->sheets as $idx => $_) {
+            $sheetNum = $idx + 1;
+            $overrides .= '<Override PartName="/xl/worksheets/sheet' . $sheetNum . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+        }
+        $overrides .= '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>';
+        $overrides .= '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>';
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             . '<Default Extension="xml" ContentType="application/xml"/>'
-            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-            . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
-            . '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+            . $overrides
             . '</Types>';
     }
 
@@ -336,22 +386,34 @@ class SimpleXlsxWriter
 
     private function buildWorkbookXml(): string
     {
+        $sheetsXml = '';
+        foreach ($this->sheets as $idx => $sheet) {
+            $sheetNum = $idx + 1;
+            $sheetsXml .= '<sheet name="' . self::xmlEscape($sheet['name']) . '" sheetId="' . $sheetNum . '" r:id="rId' . $sheetNum . '"/>';
+        }
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
             . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            . '<sheets>'
-            . '<sheet name="' . self::xmlEscape($this->sheetName) . '" sheetId="1" r:id="rId1"/>'
-            . '</sheets>'
+            . '<sheets>' . $sheetsXml . '</sheets>'
             . '</workbook>';
     }
 
     private function buildWorkbookRelsXml(): string
     {
+        $rels = '';
+        $count = count($this->sheets);
+        for ($i = 1; $i <= $count; $i++) {
+            $rels .= '<Relationship Id="rId' . $i . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $i . '.xml"/>';
+        }
+        $stylesId = $count + 1;
+        $ssId = $count + 2;
+        $rels .= '<Relationship Id="rId' . $stylesId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+        $rels .= '<Relationship Id="rId' . $ssId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>';
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-            . '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>'
+            . $rels
             . '</Relationships>';
     }
 
