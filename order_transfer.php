@@ -237,7 +237,6 @@ $defaultTo   = date('Y-m-d');
                 <thead class="table-light">
                     <tr>
                         <th class="text-center" style="width: 48px;">STT</th>
-                        <th>SKU</th>
                         <th>Tên hàng</th>
                         <th class="text-center">ĐVT</th>
                         <th class="text-center">SL</th>

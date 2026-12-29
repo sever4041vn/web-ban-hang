@@ -46,7 +46,7 @@ const fetchImportProducts = async (inputEl) => {
         products = [];
     }
 
-    renderProductDropdown(searchBox, products, search, (product) => selectImportProduct(wrapper, product), { showPrices: false });
+    renderProductDropdown(searchBox, products, search, (product) => selectImportProduct(wrapper, product), { showPrices: false, showStock: true });
     if (document.activeElement === inputEl) {
         searchBox.style.display = "block";
     }

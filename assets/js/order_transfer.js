@@ -8,7 +8,7 @@ let importOrders = [];
 const importSelectedKeys = new Set();
 let isImportingOrders = false;
 
-const formatVnd = (n) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
+const formatVnd = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN');
 
 const formatDateTimeVi = (str) => {
     if (!str) return '';
@@ -589,21 +589,13 @@ function openOrderDetail(order, mode, onRemove) {
 
     const items = order.items || [];
     if (items.length === 0) {
-        itemsEl.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">Hóa đơn chưa có dòng sản phẩm nào.</td></tr>`;
+        itemsEl.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Hóa đơn chưa có dòng sản phẩm nào.</td></tr>`;
     } else {
         itemsEl.innerHTML = items.map((it, idx) => {
             const unitPrice = Number(it.choice) === 2 ? Number(it.selling_price_2) : Number(it.selling_price_1);
-            let skuHtml = escapeHtml(it.sku || '-');
-            if (mode === 'import') {
-                const badge = it.sku_matched
-                    ? `<span class="badge bg-success ms-1" title="Khớp sản phẩm trong kho">Khớp</span>`
-                    : `<span class="badge bg-secondary ms-1" title="Chưa có mã SKU trong kho máy này">Mặc định</span>`;
-                skuHtml += badge;
-            }
             return `
                 <tr>
                     <td class="text-center">${idx + 1}</td>
-                    <td>${skuHtml}</td>
                     <td>${escapeHtml(it.name)}</td>
                     <td class="text-center">${escapeHtml(it.unit)}</td>
                     <td class="text-center">${Number(it.quantity)}</td>

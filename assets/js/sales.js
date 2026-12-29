@@ -187,7 +187,7 @@ const fetchProducts = async (inputEl) => {
         products = [];
     }
 
-    renderProductDropdown(searchBox, products, search, (product) => addToRow(row, product), { showPrices: true });
+    renderProductDropdown(searchBox, products, search, (product) => addToRow(row, product), { showPrices: true, showStock: false });
     if (document.activeElement === inputEl) {
         searchBox.style.display = "block";
     }

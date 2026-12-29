@@ -151,6 +151,7 @@ function highlightMatches(text, query) {
  */
 function renderProductDropdown(searchBox, products, query, onSelect, options = {}) {
     const showPrices = options.showPrices !== false;
+    const showStock = options.showStock !== undefined ? Boolean(options.showStock) : !showPrices;
     searchBox.classList.add('product-dropdown');
     searchBox.innerHTML = '';
     searchBox._products = products || [];
@@ -181,35 +182,40 @@ function renderProductDropdown(searchBox, products, query, onSelect, options = {
         btn.type = 'button';
         btn.className = 'product-option';
 
-        const stock = parseFloat(product.stock_quantity) || 0;
-        let stockClass = 'stock-ok';
-        let stockLabel = `Tồn: ${stock}`;
-        if (stock <= 0) {
-            stockClass = 'stock-empty';
-            stockLabel = stock === 0 ? 'Hết hàng' : `Tồn: ${stock}`;
-        } else if (stock <= 5) {
-            stockClass = 'stock-low';
-            stockLabel = `Sắp hết: ${stock}`;
+        let stockHtml = '';
+        if (showStock) {
+            const stock = parseFloat(product.stock_quantity) || 0;
+            let stockClass = 'stock-ok';
+            let stockLabel = `Tồn: ${stock}`;
+            if (stock <= 0) {
+                stockClass = 'stock-empty';
+                stockLabel = stock === 0 ? 'Hết hàng' : `Tồn: ${stock}`;
+            } else if (stock <= 5) {
+                stockClass = 'stock-low';
+                stockLabel = `Sắp hết: ${stock}`;
+            }
+            stockHtml = `<span class="product-option-stock ${stockClass}">${escapeHtml(stockLabel)}</span>`;
         }
 
         const price1 = Number(product.selling_price_1) || 0;
         const price2 = Number(product.selling_price_2) || 0;
         let priceHtml = '';
         if (showPrices) {
-            const p1Text = `${price1.toLocaleString('vi-VN')} ₫`;
-            const p2Text = (price2 > 0 && price2 !== price1) ? ` / ${price2.toLocaleString('vi-VN')} ₫` : '';
-            priceHtml = `<span class="product-option-sep">|</span><span class="product-option-price">${p1Text}${p2Text}</span>`;
+            const p1Html = `<span class="product-option-price1 text-primary">${price1.toLocaleString('vi-VN')}</span>`;
+            const p2Html = (price2 > 0 && price2 !== price1)
+                ? `<span class="product-option-sep">/</span><span class="product-option-price2">${price2.toLocaleString('vi-VN')}</span>`
+                : '';
+            priceHtml = `<span class="product-option-sep">|</span>${p1Html}${p2Html}`;
         }
 
         btn.innerHTML = `
             <div class="product-option-title">
                 <span>${highlightMatches(product.name, query)}</span>
-                <span class="product-option-sku">${highlightMatches(product.sku, query)}</span>
             </div>
             <div class="product-option-meta">
-                <span>ĐVT: ${highlightMatches(product.unit || '', query)}</span>
+                <span class="product-option-unit">ĐVT: ${highlightMatches(product.unit || '', query)}</span>
                 ${priceHtml}
-                <span class="product-option-stock ${stockClass}">${escapeHtml(stockLabel)}</span>
+                ${stockHtml}
             </div>
         `;
 

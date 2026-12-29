@@ -87,7 +87,12 @@ mark.search-hl {
     margin-top: 4px;
     font-size: 0.92rem;
     font-weight: 500;
-    color: #212529;
+    color: #198754;
+}
+
+.product-option-unit {
+    color: #198754;
+    font-weight: 500;
 }
 
 .product-option-sep {
@@ -95,8 +100,12 @@ mark.search-hl {
     user-select: none;
 }
 
-.product-option-price {
-    color: #212529;
+.product-option-price1 {
+    font-weight: 700;
+}
+
+.product-option-price2 {
+    color: #198754;
     font-weight: 700;
 }
 
